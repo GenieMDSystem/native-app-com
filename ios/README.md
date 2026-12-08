@@ -15,6 +15,8 @@ Full Android detail (both branches + bridge payloads):
 
 Flow: Splash → Setup → Login → Home → WebView.
 
+Login has username/password **or** a **User ID** field. User ID calls `GET /ivisit.ComV5.00/resources/Profile/{userID}` (same Profile API as after ValidateLogin) and then opens Home.
+
 ### Setup folders
 
 | Field | Required | Default |
@@ -38,7 +40,7 @@ DEBUG: **Live ⇄ Local** toggle. Release always uses live hosts.
 
 | Branch | Home links | Notes |
 |--------|------------|-------|
-| `v2-splash-login-page` | Visit Doctor, Schedule Visit, **Schedules List** (`patient-schedule`) | Full params including `protocolName`, `forWR`, `showCQ`, `disableCamera` |
+| `v2-splash-login-page` | Visit Doctor, Schedule Visit, **Schedules List**, **Manage Profiles**, **Teleconsult History** | Full params including `protocolName`, `forWR`, `showCQ`, `disableCamera` |
 | `visit-doctor-optional-params` | Visit Doctor only | Minimal always-on params; optional checkboxes; no `protocolName` / `forWR` / `showCQ` / `disableCamera` by default |
 
 Only `fromWebView` differs (`ios` vs `android`).
@@ -82,10 +84,24 @@ Only `fromWebView` differs (`ios` vs `android`).
   ?fromWebView=ios
 ```
 
-Only query param: `fromWebView`. Live base: `https://{subdomain}.geniemd.net/{folder}/rpm`. Local: `http://localhost:4200/rpm`.
+#### Manage Profiles (`manage-profiles`) — extra RPM link
 
-| Param | Visit Doctor | Schedule Visit | Schedules List |
-|-------|--------------|----------------|----------------|
+```
+{rpmBase}/#/webview/{clinicID}/{userID}/manage-profiles
+  ?fromWebView=ios
+```
+
+#### Teleconsult History (`teleconsultation-history`) — extra RPM link
+
+```
+{rpmBase}/#/webview/{clinicID}/{userID}/teleconsultation-history
+  ?fromWebView=ios
+```
+
+Only query param on RPM links: `fromWebView`. Live base: `https://{subdomain}.geniemd.net/{folder}/rpm`. Local: `http://localhost:4200/rpm`.
+
+| Param | Visit Doctor | Schedule Visit | Schedules / Profiles / History |
+|-------|--------------|----------------|--------------------------------|
 | `protocolName` | yes | yes | no |
 | `dependent` | yes | yes | no |
 | `fromWebView` | yes | yes | yes |

@@ -24,6 +24,10 @@
     <string name="login_username">Username</string>
     <string name="login_password">Password</string>
     <string name="login_button">Login</string>
+    <string name="login_or">or</string>
+    <string name="login_userid">User ID</string>
+    <string name="login_userid_button">Continue</string>
+    <string name="login_userid_validation">User ID is required</string>
     <string name="login_validation_error">Username and password are required</string>
     <string name="login_generic_error">Login failed. Check network and credentials.</string>
 

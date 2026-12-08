@@ -102,6 +102,30 @@ struct HomeView: View {
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(AppTheme.primary)
+                .padding(.bottom, 16)
+
+                Button {
+                    open(.manageProfiles)
+                } label: {
+                    Text("Manage Profiles")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(AppTheme.primary)
+                .padding(.bottom, 16)
+
+                Button {
+                    open(.teleconsultHistory)
+                } label: {
+                    Text("Teleconsult History")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(AppTheme.primary)
                 .padding(.bottom, 24)
 
                 Button {
@@ -122,13 +146,13 @@ struct HomeView: View {
 
     private var hostLabel: String {
         if appState.useLocalWebHost && AppDestinations.isLocalHostEnabled {
-            return "Local: localhost:4201 (visit) · localhost:4200/rpm (schedules)"
+            return "Local: localhost:4201 (visit) · localhost:4200/rpm (schedules / profiles / history)"
         }
         return appState.activeConfig?.environmentUrl ?? appState.config?.environmentUrl ?? ""
     }
 
     private enum Destination {
-        case visitDoctor, scheduleVisit, schedulesList
+        case visitDoctor, scheduleVisit, schedulesList, manageProfiles, teleconsultHistory
     }
 
     private func open(_ destination: Destination) {
@@ -144,6 +168,12 @@ struct HomeView: View {
             showClose = true
         case .schedulesList:
             url = AppDestinations.schedulesListUrl(config: config, profile: profile, useLocal: appState.useLocalWebHost)
+            showClose = false
+        case .manageProfiles:
+            url = AppDestinations.manageProfilesUrl(config: config, profile: profile, useLocal: appState.useLocalWebHost)
+            showClose = false
+        case .teleconsultHistory:
+            url = AppDestinations.teleconsultationHistoryUrl(config: config, profile: profile, useLocal: appState.useLocalWebHost)
             showClose = false
         }
         print("[WebViewBridge] Opening: \(url)")

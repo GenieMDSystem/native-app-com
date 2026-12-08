@@ -95,6 +95,16 @@ final class AppState {
         route = .home
     }
 
+    /// Skip ValidateLogin: GET /resources/Profile/{userID} then enter Home.
+    @MainActor
+    func loginWithUserID(_ userID: String) async throws {
+        guard let config else { throw ApiError.invalidURL }
+        let profile = try await api.fetchProfile(config: config, token: userID)
+        prefs.saveSession(token: userID, profile: profile)
+        session = prefs.getSession()
+        route = .home
+    }
+
     func logout() {
         prefs.clearSession()
         session = nil

@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Username / password login against GenieMD ValidateLogin + Profile APIs.
+ * Username / password login (ValidateLogin + Profile) or User ID (Profile/{userID}).
  */
 class LoginActivity : AppCompatActivity() {
 
@@ -45,8 +45,10 @@ class LoginActivity : AppCompatActivity() {
 
         val inputUsername = findViewById<TextInputEditText>(R.id.inputUsername)
         val inputPassword = findViewById<TextInputEditText>(R.id.inputPassword)
+        val inputUserId = findViewById<TextInputEditText>(R.id.inputUserId)
         val progress = findViewById<ProgressBar>(R.id.loginProgress)
         val btnLogin = findViewById<MaterialButton>(R.id.btnLogin)
+        val btnContinueUserId = findViewById<MaterialButton>(R.id.btnContinueUserId)
 
         btnLogin.setOnClickListener {
             val username = inputUsername.text?.toString()?.trim().orEmpty()
@@ -57,45 +59,68 @@ class LoginActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
 
-            setLoading(progress, btnLogin, true)
+            runLogin(progress, btnLogin, btnContinueUserId) {
+                val login = api.validateLogin(config, username, password)
+                val profile = api.fetchProfile(config, login.token)
+                prefs.saveSession(login.token, profile)
+            }
+        }
 
-            lifecycleScope.launch {
-                try {
-                    val login = withContext(Dispatchers.IO) {
-                        api.validateLogin(config, username, password)
-                    }
-                    val profile = withContext(Dispatchers.IO) {
-                        api.fetchProfile(config, login.token)
-                    }
+        btnContinueUserId.setOnClickListener {
+            val userId = inputUserId.text?.toString()?.trim().orEmpty()
+            if (userId.isBlank()) {
+                Toast.makeText(this, R.string.login_userid_validation, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
 
-                    prefs.saveSession(login.token, profile)
-
-                    startActivity(
-                        Intent(this@LoginActivity, MainActivity::class.java).apply {
-                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                        }
-                    )
-                    finish()
-                } catch (e: ApiException) {
-                    Toast.makeText(this@LoginActivity, e.message, Toast.LENGTH_LONG).show()
-                } catch (e: Exception) {
-                    Toast.makeText(
-                        this@LoginActivity,
-                        getString(R.string.login_generic_error),
-                        Toast.LENGTH_LONG
-                    ).show()
-                } finally {
-                    setLoading(progress, btnLogin, false)
-                }
+            runLogin(progress, btnLogin, btnContinueUserId) {
+                val profile = api.fetchProfile(config, userId)
+                prefs.saveSession(userId, profile)
             }
         }
 
         applySystemBarInsets()
     }
 
-    private fun setLoading(progress: ProgressBar, btnLogin: MaterialButton, loading: Boolean) {
+    private fun runLogin(
+        progress: ProgressBar,
+        btnLogin: MaterialButton,
+        btnContinueUserId: MaterialButton,
+        work: () -> Unit,
+    ) {
+        setLoading(progress, btnLogin, btnContinueUserId, true)
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { work() }
+                startActivity(
+                    Intent(this@LoginActivity, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    }
+                )
+                finish()
+            } catch (e: ApiException) {
+                Toast.makeText(this@LoginActivity, e.message, Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this@LoginActivity,
+                    getString(R.string.login_generic_error),
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                setLoading(progress, btnLogin, btnContinueUserId, false)
+            }
+        }
+    }
+
+    private fun setLoading(
+        progress: ProgressBar,
+        btnLogin: MaterialButton,
+        btnContinueUserId: MaterialButton,
+        loading: Boolean,
+    ) {
         progress.isVisible = loading
         btnLogin.isEnabled = !loading
+        btnContinueUserId.isEnabled = !loading
     }
 
     private fun applySystemBarInsets() {

@@ -648,7 +648,8 @@ Launcher → Setup (first time) → Login → Home → WebView
                                    type 2 close / logout
 ```
 
-- **v2 home:** Visit Doctor / Schedule Visit / Schedules List  
+- **Login:** username/password (`ValidateLogin` then `GET /resources/Profile/{token}`) **or** User ID (`GET /resources/Profile/{userID}`)
+- **v2 home:** Visit Doctor / Schedule Visit / Schedules List / Manage Profiles / Teleconsult History  
 - **visit-doctor home:** Visit Doctor + Logout (+ optional checkboxes)  
 - **Logout:** clears session only; config remains  
 

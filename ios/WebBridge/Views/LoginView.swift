@@ -5,6 +5,7 @@ struct LoginView: View {
 
     @State private var username = ""
     @State private var password = ""
+    @State private var userID = ""
     @State private var isLoading = false
 
     var body: some View {
@@ -75,6 +76,50 @@ struct LoginView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(AppTheme.primary)
                 .disabled(isLoading)
+
+                HStack(spacing: 12) {
+                    Rectangle()
+                        .fill(AppTheme.subtitle.opacity(0.35))
+                        .frame(height: 1)
+                    Text("or")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(AppTheme.subtitle)
+                    Rectangle()
+                        .fill(AppTheme.subtitle.opacity(0.35))
+                        .frame(height: 1)
+                }
+                .padding(.top, 28)
+                .padding(.bottom, 24)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("User ID")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(AppTheme.title)
+                    TextField("User ID", text: $userID)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .textContentType(.username)
+                        .padding(14)
+                        .background(Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .stroke(Color.black.opacity(0.08), lineWidth: 1)
+                        )
+                }
+                .padding(.bottom, 16)
+
+                Button {
+                    Task { await submitUserID() }
+                } label: {
+                    Text("Continue")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                }
+                .buttonStyle(.bordered)
+                .tint(AppTheme.primary)
+                .disabled(isLoading)
             }
             .padding(24)
         }
@@ -95,6 +140,26 @@ struct LoginView: View {
 
         do {
             try await appState.login(username: user, password: pass)
+        } catch let error as ApiError {
+            appState.showToast(error.localizedDescription)
+        } catch {
+            appState.showToast("Login failed. Check network and credentials.")
+        }
+    }
+
+    @MainActor
+    private func submitUserID() async {
+        let id = userID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty else {
+            appState.showToast("User ID is required")
+            return
+        }
+
+        isLoading = true
+        defer { isLoading = false }
+
+        do {
+            try await appState.loginWithUserID(id)
         } catch let error as ApiError {
             appState.showToast(error.localizedDescription)
         } catch {

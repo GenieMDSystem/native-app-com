@@ -67,6 +67,25 @@ enum AppDestinations {
     /// live:  https://{subdomain}.geniemd.net/{folder}/rpm/#/webview/...
     /// local: http://localhost:4200/rpm/#/webview/...
     static func schedulesListUrl(config: AppConfig, profile: UserProfileData, useLocal: Bool = false) -> String {
-        "\(rpmBase(config: config, useLocal: useLocal))/#/webview/\(profile.clinicID)/\(profile.userID)/patient-schedule?fromWebView=\(platform)"
+        rpmWebviewUrl(config: config, profile: profile, path: "patient-schedule", useLocal: useLocal)
+    }
+
+    /// Manage profiles (dependents / account)
+    static func manageProfilesUrl(config: AppConfig, profile: UserProfileData, useLocal: Bool = false) -> String {
+        rpmWebviewUrl(config: config, profile: profile, path: "manage-profiles", useLocal: useLocal)
+    }
+
+    /// Teleconsultation history
+    static func teleconsultationHistoryUrl(config: AppConfig, profile: UserProfileData, useLocal: Bool = false) -> String {
+        rpmWebviewUrl(config: config, profile: profile, path: "teleconsultation-history", useLocal: useLocal)
+    }
+
+    private static func rpmWebviewUrl(
+        config: AppConfig,
+        profile: UserProfileData,
+        path: String,
+        useLocal: Bool
+    ) -> String {
+        "\(rpmBase(config: config, useLocal: useLocal))/#/webview/\(profile.clinicID)/\(profile.userID)/\(path)?fromWebView=\(platform)"
     }
 }
