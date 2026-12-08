@@ -76,6 +76,39 @@ object AppDestinations {
      * local: http://localhost:4200/rpm/#/webview/...
      */
     fun schedulesListUrl(config: AppConfig, profile: UserProfile, useLocal: Boolean = false): String {
-        return "${rpmBase(config, useLocal)}/#/webview/${profile.clinicID}/${profile.userID}/patient-schedule?fromWebView=android"
+        return rpmWebviewUrl(config, profile, "patient-schedule", useLocal)
+    }
+
+    /**
+     * manage profiles url (dependents / account).
+     *
+     * live:  https://{subdomain}.geniemd.net/{folder}/rpm/#/webview/.../manage-profiles
+     * local: http://localhost:4200/rpm/#/webview/.../manage-profiles
+     */
+    fun manageProfilesUrl(config: AppConfig, profile: UserProfile, useLocal: Boolean = false): String {
+        return rpmWebviewUrl(config, profile, "manage-profiles", useLocal)
+    }
+
+    /**
+     * teleconsultation history url.
+     *
+     * live:  https://{subdomain}.geniemd.net/{folder}/rpm/#/webview/.../teleconsultation-history
+     * local: http://localhost:4200/rpm/#/webview/.../teleconsultation-history
+     */
+    fun teleconsultationHistoryUrl(
+        config: AppConfig,
+        profile: UserProfile,
+        useLocal: Boolean = false,
+    ): String {
+        return rpmWebviewUrl(config, profile, "teleconsultation-history", useLocal)
+    }
+
+    private fun rpmWebviewUrl(
+        config: AppConfig,
+        profile: UserProfile,
+        path: String,
+        useLocal: Boolean,
+    ): String {
+        return "${rpmBase(config, useLocal)}/#/webview/${profile.clinicID}/${profile.userID}/$path?fromWebView=android"
     }
 }

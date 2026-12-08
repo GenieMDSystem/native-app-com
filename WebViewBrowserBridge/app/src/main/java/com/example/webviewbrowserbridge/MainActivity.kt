@@ -129,6 +129,26 @@ class MainActivity : AppCompatActivity() {
             openWebView(url, showCloseButton = false)
         }
 
+        findViewById<Button>(R.id.btnManageProfiles).setOnClickListener {
+            val url = AppDestinations.manageProfilesUrl(
+                activeConfig(),
+                profile,
+                switchLocal.isChecked
+            )
+            Log.d(TAG, "Manage Profiles URL: $url")
+            openWebView(url, showCloseButton = false)
+        }
+
+        findViewById<Button>(R.id.btnTeleconsultHistory).setOnClickListener {
+            val url = AppDestinations.teleconsultationHistoryUrl(
+                activeConfig(),
+                profile,
+                switchLocal.isChecked
+            )
+            Log.d(TAG, "Teleconsult History URL: $url")
+            openWebView(url, showCloseButton = false)
+        }
+
         findViewById<Button>(R.id.btnLogout).setOnClickListener {
             prefs.clearSession()
             startActivity(

@@ -52,7 +52,7 @@ Setup defaults (current v2 sample): `subdomain=mhc`, `folder=apps2` → `https:/
 
 | Branch | Home links | Notes |
 |--------|------------|-------|
-| `v2-splash-login-page` | **Visit Doctor Now**, **Schedule Visit Now**, **Schedules List** (`patient-schedule`) | Full assessment query set including `protocolName`, `forWR`, `showCQ`, `disableCamera` |
+| `v2-splash-login-page` | **Visit Doctor Now**, **Schedule Visit Now**, **Schedules List** (`patient-schedule`), **Manage Profiles**, **Teleconsult History** | Full assessment query set including `protocolName`, `forWR`, `showCQ`, `disableCamera` |
 | `visit-doctor-optional-params` | **Visit Doctor** only (+ Logout) | Minimal always-on params; optional flags via home checkboxes; **no** `protocolName` / `forWR` / `showCQ` / `disableCamera` by default |
 
 ### Path params (assessment links)
@@ -63,19 +63,21 @@ Setup defaults (current v2 sample): `subdomain=mhc`, `folder=apps2` → `https:/
 | `consent` | Starts at the consent screen. |
 | `{userID}` | Logged-in patient / profile user id from native login. |
 
-### Path params (Schedules List / RPM)
+### Path params (RPM webview links)
 
 | Path segment | Description |
 |--------------|-------------|
-| `{clinicID}` | Clinic id for the patient schedule webview |
+| `{clinicID}` | Clinic id for the RPM webview |
 | `{userID}` | Logged-in user id |
-| `patient-schedule` | RPM schedules list route |
+| `patient-schedule` | Schedules list route |
+| `manage-profiles` | Manage profiles (dependents / account) |
+| `teleconsultation-history` | Teleconsultation history list |
 
 ---
 
 ## Branch A — `v2-splash-login-page`
 
-Builders: `visitDoctorUrl`, `scheduleVisitUrl`, `schedulesListUrl` in `AppDestinations.kt`.
+Builders: `visitDoctorUrl`, `scheduleVisitUrl`, `schedulesListUrl`, `manageProfilesUrl`, `teleconsultationHistoryUrl` in `AppDestinations.kt`.
 
 ### 1. Visit Doctor Now (waiting room / teleconsult)
 
@@ -109,7 +111,7 @@ Builders: `visitDoctorUrl`, `scheduleVisitUrl`, `schedulesListUrl` in `AppDestin
 
 No `forWR` / `showCQ` on Schedule Visit.
 
-### 3. Schedules List (`patient-schedule`) — extra RPM link
+### 3. Schedules List (`patient-schedule`) — RPM webview
 
 Opens the RPM patient schedule list (not an assessment protocol).
 
@@ -118,15 +120,31 @@ Opens the RPM patient schedule list (not an assessment protocol).
   ?fromWebView=android
 ```
 
+### 4. Manage Profiles (`manage-profiles`) — RPM webview
+
+```
+{rpmBase}/#/webview/{clinicID}/{userID}/manage-profiles
+  ?fromWebView=android
+```
+
+### 5. Teleconsult History (`teleconsultation-history`) — RPM webview
+
+```
+{rpmBase}/#/webview/{clinicID}/{userID}/teleconsultation-history
+  ?fromWebView=android
+```
+
 | | Live | Local |
 |-|------|-------|
 | Base | `https://{subdomain}.geniemd.net/{folder}/rpm` | `http://localhost:4200/rpm` |
-| Full example | `https://mhc.geniemd.net/apps2/rpm/#/webview/1000254/0b4a…/patient-schedule?fromWebView=android` | `http://localhost:4200/rpm/#/webview/…/patient-schedule?fromWebView=android` |
+| Schedules | `…/rpm/#/webview/{clinicID}/{userID}/patient-schedule?fromWebView=android` | same on `localhost:4200/rpm` |
+| Manage Profiles | `…/manage-profiles?fromWebView=android` | same |
+| Teleconsult History | `…/teleconsultation-history?fromWebView=android` | same |
 
-Only query param: **`fromWebView`**. No `protocolName`, `forWR`, `showCQ`, `openPickerInNative`, etc.
+Only query param on RPM webview links: **`fromWebView`**. No `protocolName`, `forWR`, `showCQ`, `openPickerInNative`, etc.
 
-| Param on v2 | Visit Doctor | Schedule Visit | Schedules List |
-|-------------|--------------|----------------|----------------|
+| Param on v2 | Visit Doctor | Schedule Visit | Schedules / Profiles / History |
+|-------------|--------------|----------------|--------------------------------|
 | `patientLanguageID` | yes | yes | no |
 | `patientOEMID` | yes | yes | no |
 | `protocolName` | yes | yes | no |
@@ -153,6 +171,16 @@ https://mhc.geniemd.net/apps2/assessment/#/protocol/1000254/consent/0b4a…?pati
 **Schedules List:**
 ```
 https://mhc.geniemd.net/apps2/rpm/#/webview/1000254/0b4a…/patient-schedule?fromWebView=android
+```
+
+**Manage Profiles:**
+```
+https://mhc.geniemd.net/apps2/rpm/#/webview/1000254/0b4a…/manage-profiles?fromWebView=android
+```
+
+**Teleconsult History:**
+```
+https://mhc.geniemd.net/apps2/rpm/#/webview/1000254/0b4a…/teleconsultation-history?fromWebView=android
 ```
 
 ---
