@@ -58,10 +58,11 @@ class GenieMdApi {
     }
 
     /**
-     * GET /ivisit.ComV5.00/resources/Profile/{token}
+     * GET /ivisit.ComV5.00/resources/Profile/{token or userID}
      */
     fun fetchProfile(config: AppConfig, token: String): UserProfileData {
-        val url = "${config.baseUrl}/ivisit.ComV5.00/resources/Profile/$token"
+        val encoded = android.net.Uri.encode(token)
+        val url = "${config.baseUrl}/ivisit.ComV5.00/resources/Profile/$encoded"
         val request = Request.Builder()
             .url(url)
             .get()

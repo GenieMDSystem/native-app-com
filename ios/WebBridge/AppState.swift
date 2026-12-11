@@ -6,7 +6,19 @@ enum AppRoute: Equatable {
     case setup
     case login
     case home
-    case webView(url: String)
+    case webView(url: String, showCloseButton: Bool)
+}
+
+struct StackedDoc: Equatable, Identifiable {
+    let id: UUID
+    let url: String
+    let title: String
+
+    init(url: String, title: String) {
+        self.id = UUID()
+        self.url = url
+        self.title = title
+    }
 }
 
 @Observable
@@ -15,6 +27,7 @@ final class AppState {
     var toastMessage: String?
     var config: AppConfig?
     var session: UserSession?
+    var stackedDocs: [StackedDoc] = []
 
     /// When true, opens the legacy hybrid WebView (UIImagePickerController + main-thread inject)
     /// to help reproduce Photo Library dismiss freezes seen in client apps.
@@ -36,6 +49,13 @@ final class AppState {
         didSet { prefs.shrinkViewportOnKeyboard = shrinkViewportOnKeyboard }
     }
 
+    /// When true and folder2 is configured, WebView URLs use folder2.
+    var useFolder2: Bool {
+        didSet {
+            prefs.isUsingFolder2 = useFolder2
+        }
+    }
+
     private let prefs: AppPreferences
     private let api: GenieMdApi
 
@@ -47,6 +67,7 @@ final class AppState {
         self.useLegacyWebView = UserDefaults.standard.bool(forKey: "use_legacy_webview")
         self.useLocalWebHost = AppDestinations.isLocalHostEnabled && prefs.isLocalMode
         self.shrinkViewportOnKeyboard = prefs.shrinkViewportOnKeyboard
+        self.useFolder2 = (prefs.getConfig()?.hasFolder2 == true) && prefs.isUsingFolder2
     }
 
     @MainActor
@@ -66,11 +87,20 @@ final class AppState {
         }
     }
 
-    func saveSetup(subdomain: String, folder: String) {
-        prefs.saveConfig(subdomain: subdomain, folder: folder)
+    func saveSetup(subdomain: String, folder: String, folder2: String? = nil) {
+        prefs.saveConfig(subdomain: subdomain, folder: folder, folder2: folder2)
         config = prefs.getConfig()
+        if config?.hasFolder2 != true {
+            useFolder2 = false
+        }
         showToast("Environment saved")
         route = .login
+    }
+
+    /// Config with the Home folder switch applied.
+    var activeConfig: AppConfig? {
+        guard let config else { return nil }
+        return config.withActiveFolder(useFolder2: useFolder2 && config.hasFolder2)
     }
 
     @MainActor
@@ -83,17 +113,39 @@ final class AppState {
         route = .home
     }
 
+    /// Skip ValidateLogin: GET /resources/Profile/{userID} then enter Home.
+    @MainActor
+    func loginWithUserID(_ userID: String) async throws {
+        guard let config else { throw ApiError.invalidURL }
+        let profile = try await api.fetchProfile(config: config, token: userID)
+        prefs.saveSession(token: userID, profile: profile)
+        session = prefs.getSession()
+        route = .home
+    }
+
     func logout() {
         prefs.clearSession()
         session = nil
         route = .login
     }
 
-    func openWebView(url: String) {
-        route = .webView(url: url)
+    func openWebView(url: String, showCloseButton: Bool = false) {
+        stackedDocs.removeAll()
+        route = .webView(url: url, showCloseButton: showCloseButton)
+    }
+
+    func openStackedInApp(url: String, title: String) {
+        stackedDocs.append(StackedDoc(url: url, title: title))
+    }
+
+    func popStackedDoc() {
+        if !stackedDocs.isEmpty {
+            stackedDocs.removeLast()
+        }
     }
 
     func closeWebView() {
+        stackedDocs.removeAll()
         route = .home
     }
 

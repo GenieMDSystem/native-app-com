@@ -71,9 +71,10 @@ final class GenieMdApi {
         )
     }
 
-    /// GET /ivisit.ComV5.00/resources/Profile/{token}
+    /// GET /ivisit.ComV5.00/resources/Profile/{token or userID}
     func fetchProfile(config: AppConfig, token: String) async throws -> UserProfileData {
-        let urlString = "\(config.baseUrl)/ivisit.ComV5.00/resources/Profile/\(token)"
+        let encoded = token.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? token
+        let urlString = "\(config.baseUrl)/ivisit.ComV5.00/resources/Profile/\(encoded)"
         guard let url = URL(string: urlString) else { throw ApiError.invalidURL }
 
         var request = URLRequest(url: url)
@@ -93,8 +94,8 @@ final class GenieMdApi {
     private func parseProfile(_ json: [String: Any]) throws -> UserProfileData {
         let userID = json["userID"] as? String ?? ""
         let clinicID = json["clinicID"] as? String ?? ""
-        let languageId = json["languageId"] as? Int ?? -1
-        let oemID = json["oemID"] as? Int ?? -1
+        let languageId = intValue(json["languageId"])
+        let oemID = intValue(json["oemID"])
 
         guard !userID.isEmpty, !clinicID.isEmpty, languageId >= 0, oemID >= 0 else {
             throw ApiError.missingProfileFields
@@ -117,6 +118,13 @@ final class GenieMdApi {
             oemID: oemID,
             displayName: displayName
         )
+    }
+
+    private func intValue(_ value: Any?) -> Int {
+        if let int = value as? Int { return int }
+        if let number = value as? NSNumber { return number.intValue }
+        if let string = value as? String, let int = Int(string) { return int }
+        return -1
     }
 
     private func validateHTTP(response: URLResponse, data: Data, label: String) throws {

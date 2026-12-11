@@ -7,6 +7,8 @@ struct BridgeWebView: UIViewRepresentable {
     var shrinkViewportOnKeyboard: Bool = false
     var onClose: () -> Void
     var onMessage: (String) -> Void
+    var onStackedInApp: (String, String) -> Void = { _, _ in }
+    var onLoadingChange: (Bool) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -50,8 +52,35 @@ struct BridgeWebView: UIViewRepresentable {
         context.coordinator.webView = webView
         context.coordinator.keyboardShrinkper.isEnabled = shrinkViewportOnKeyboard
         context.coordinator.keyboardShrinkper.start(container: container, bottomConstraint: bottom)
-        webView.load(URLRequest(url: url))
+        Self.loadDocument(url: url, into: webView, onLoadingChange: onLoadingChange)
         return container
+    }
+
+    static func loadDocument(
+        url: URL,
+        into webView: WKWebView,
+        onLoadingChange: @escaping (Bool) -> Void = { _ in }
+    ) {
+        onLoadingChange(true)
+        if url.path.lowercased().hasSuffix(".pdf") {
+            URLSession.shared.dataTask(with: url) { data, _, error in
+                DispatchQueue.main.async {
+                    if let data, error == nil, !data.isEmpty {
+                        webView.load(
+                            data,
+                            mimeType: "application/pdf",
+                            characterEncodingName: "utf-8",
+                            baseURL: url
+                        )
+                    } else {
+                        onLoadingChange(false)
+                        webView.load(URLRequest(url: url))
+                    }
+                }
+            }.resume()
+        } else {
+            webView.load(URLRequest(url: url))
+        }
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
@@ -94,6 +123,10 @@ struct BridgeWebView: UIViewRepresentable {
 
         func showBridgeMessage(_ message: String) {
             parent.onMessage(message)
+        }
+
+        func openStackedInApp(url: String, title: String) {
+            parent.onStackedInApp(url, title)
         }
 
         func openNativeImagePicker(multiple: Bool) {
@@ -166,12 +199,29 @@ struct BridgeWebView: UIViewRepresentable {
             decisionHandler(.allow)
         }
 
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            parent.onLoadingChange(true)
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            parent.onLoadingChange(false)
+        }
+
         func webView(
             _ webView: WKWebView,
             didFailProvisionalNavigation navigation: WKNavigation!,
             withError error: Error
         ) {
+            parent.onLoadingChange(false)
             parent.onMessage("Page failed to load: \(error.localizedDescription)")
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            didFail navigation: WKNavigation!,
+            withError error: Error
+        ) {
+            parent.onLoadingChange(false)
         }
 
         // MARK: - WKUIDelegate (media / permissions)

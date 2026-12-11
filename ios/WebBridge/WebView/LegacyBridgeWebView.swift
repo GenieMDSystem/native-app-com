@@ -14,6 +14,8 @@ struct LegacyBridgeWebView: UIViewControllerRepresentable {
     var shrinkViewportOnKeyboard: Bool = false
     var onClose: () -> Void
     var onMessage: (String) -> Void
+    var onStackedInApp: (String, String) -> Void = { _, _ in }
+    var onLoadingChange: (Bool) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -61,6 +63,10 @@ struct LegacyBridgeWebView: UIViewControllerRepresentable {
 
         func showBridgeMessage(_ message: String) {
             parent.onMessage(message)
+        }
+
+        func openStackedInApp(url: String, title: String) {
+            parent.onStackedInApp(url, title)
         }
 
         func openNativeImagePicker(multiple: Bool) {
@@ -211,12 +217,29 @@ struct LegacyBridgeWebView: UIViewControllerRepresentable {
             decisionHandler(.allow)
         }
 
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            parent.onLoadingChange(true)
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            parent.onLoadingChange(false)
+        }
+
         func webView(
             _ webView: WKWebView,
             didFailProvisionalNavigation navigation: WKNavigation!,
             withError error: Error
         ) {
+            parent.onLoadingChange(false)
             parent.onMessage("Page failed to load: \(error.localizedDescription)")
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            didFail navigation: WKNavigation!,
+            withError error: Error
+        ) {
+            parent.onLoadingChange(false)
         }
 
         func webView(
@@ -274,7 +297,11 @@ final class LegacyWebViewController: UIViewController {
 
     func load(url: URL) {
         _ = webView
-        webView.load(URLRequest(url: url))
+        BridgeWebView.loadDocument(
+            url: url,
+            into: webView,
+            onLoadingChange: coordinator?.parent.onLoadingChange ?? { _ in }
+        )
     }
 
     func teardown() {

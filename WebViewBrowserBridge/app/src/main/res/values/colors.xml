@@ -8,4 +8,8 @@
     <color name="home_background">#F5F7FA</color>
     <color name="home_title">#0F172A</color>
     <color name="home_subtitle">#64748B</color>
+    <!-- Stacked in-app doc header (teleconsult e-MC / memo / …) -->
+    <color name="doc_header_bg">#E8F2F8</color>
+    <color name="doc_header_title">#12253C</color>
+    <color name="doc_header_action">#0C4DA2</color>
 </resources>

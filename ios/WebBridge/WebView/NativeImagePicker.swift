@@ -152,10 +152,7 @@ final class NativeImagePicker: NSObject, PHPickerViewControllerDelegate, UIImage
     }
 
     private func presentVideoFile(from presenter: UIViewController) {
-        let picker = UIDocumentPickerViewController(
-            forOpeningContentTypes: [.movie],
-            asCopy: true
-        )
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.movie], asCopy: true)
         picker.delegate = self
         picker.allowsMultipleSelection = false
         presenter.present(picker, animated: true)
@@ -181,8 +178,7 @@ final class NativeImagePicker: NSObject, PHPickerViewControllerDelegate, UIImage
             deliver(cancelled: true, files: [])
             return
         }
-        let fallbackName = kind == .video ? "native-video" : "native-file"
-        let defaultMime = kind == .video ? "video/mp4" : "application/octet-stream"
+        let isVideo = kind == .video
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let accessed = url.startAccessingSecurityScopedResource()
             defer {
@@ -190,6 +186,8 @@ final class NativeImagePicker: NSObject, PHPickerViewControllerDelegate, UIImage
                     url.stopAccessingSecurityScopedResource()
                 }
             }
+            let fallbackName = isVideo ? "native-video" : "native-file"
+            let defaultMime = isVideo ? "video/mp4" : "application/octet-stream"
             let file = NativeImagePicker.encodeRawFile(
                 url: url,
                 fallbackName: fallbackName,

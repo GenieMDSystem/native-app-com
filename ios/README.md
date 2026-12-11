@@ -2,256 +2,146 @@
 
 SwiftUI + WKWebView host that mirrors the Android app (`fromWebView=ios`).
 
+Full Android detail (both branches): [`../WebViewBrowserBridge/README.md`](../WebViewBrowserBridge/README.md)  
+Native events: [`../NATIVE_EVENTS.md`](../NATIVE_EVENTS.md)
+
 ## Run
 
 1. Install **Xcode**
-2. From the repo root, open `ios/WebBridge.xcodeproj`
-3. Select an iPhone simulator or a signed device
-4. Set your Development Team in Signing & Capabilities
+2. Open `ios/WebBridge.xcodeproj` from the repo root
+3. Select simulator or signed device
+4. Set Development Team in Signing & Capabilities
 5. Run (⌘R)
 
-Flow: Splash → Setup (subdomain + folder) → Login → Home → WebView.
+Flow: Splash → Setup → Login → Home → WebView.
 
-Home has a **Live ⇄ Local** toggle in DEBUG builds only. Release always uses live hosts.
+Login has username/password **or** a **User ID** field. User ID calls `GET /ivisit.ComV5.00/resources/Profile/{userID}` (same Profile API as after ValidateLogin) and then opens Home.
 
-Home also has a **Legacy WebView** toggle to reproduce the photo-picker hang vs the current `BridgeWebView`.
+### Setup folders
+
+| Field | Required | Default |
+|-------|----------|---------|
+| Subdomain | yes | `mhc` |
+| **Folder 1** | yes | `apps1` |
+| **Folder 2** | optional | `apps2` (clear to disable) |
+
+If **both** Folder 1 and Folder 2 are saved, Home shows a switch:
+
+`apps1` ⇄ `apps2`
+
+Same pattern as **Live ⇄ Local**. WebView URLs use the selected folder.
+
+DEBUG: **Live ⇄ Local** toggle. Release always uses live hosts.  
+**Legacy WebView** toggle reproduces the photo-picker hang vs current `BridgeWebView`.
 
 ---
 
-## Visit Doctor URL
+## Shared links (merged branch)
 
-Same shape as Android. Only `fromWebView` differs (`ios` vs `android`).
+| Home link | Notes |
+|-----------|-------|
+| **Visit Doctor Now** | Minimal always-on params; optional checkboxes (`dependent`, `ignoreLocationCheck`, `showCQ`); no `protocolName` / `forWR` / `disableCamera` |
+| **Schedule Visit Now** | Full assessment params incl. `protocolName`, `disableCamera` |
+| **Schedules List**, **Manage Profiles**, **Teleconsult History** | RPM webview links (`fromWebView` only) |
 
-Setup defaults: `subdomain=dev`, `folder=zoom`.
+Only `fromWebView` differs (`ios` vs `android`). Optional Visit Doctor params and **Shrink viewport when keyboard opens** come from `visit-doctor-optional-params`; the other links, dual folders and stacked documents come from `v2-splash-login-page`.
 
-Home UI is **Visit Doctor** plus **Logout**. Optional query flags are toggles.
-
-Home also has **Shrink viewport when keyboard opens** (not a URL param). It is **not required** and defaults **off**: when the keyboard opens, the WebView does **not** shrink (keyboard overlays the page). Check the box only if you want WKWebView height to shrink so the layout viewport sits above the keyboard.
-
-Always included (`protocolName` is **not** added):
+#### Visit Doctor (optional params)
 
 ```
-https://{subdomain}.geniemd.net/{folder}/assessment/#/protocol/{clinicID}/consent/{userID}
+{assessmentBase}/#/protocol/{clinicID}/consent/{userID}
   ?patientLanguageID={languageId}
   &patientOEMID={oemID}
   &fromWebView=ios
   &openPickerInNative=true
+  [&dependent=true]            // optional checkbox
+  [&ignoreLocationCheck=true]  // optional checkbox
+  [&showCQ=true]               // optional checkbox
 ```
 
-**`{clinicID}` in the path**
+Always included: `fromWebView`, `openPickerInNative`. Optional flags are appended only when selected on Home. `protocolName`, `disableCamera` and `forWR` are **not** added.
 
-- Single clinic: `{clinicID}` is the profile `clinicID`.
-- Multi-clinic: `{clinicID}` is the **selected** clinic id (not the profile clinic).
+Multi-clinic: path `{clinicID}` = selected clinic id, plus `multiClinic=true&masterClinic={profileClinicID}`.
 
-### Multi-clinic
-
-When the user is in a multi-clinic setup, also send these **query params**:
-
-| Query param | Value |
-|-------------|--------|
-| `multiClinic` | `true` |
-| `masterClinic` | profile `clinicID` (same value that used to go in the path `{clinicID}`) |
-
-Path `{clinicID}` = selected clinic id.
+#### Schedule Visit Now
 
 ```
-https://{subdomain}.geniemd.net/{folder}/assessment/#/protocol/{selectedClinicID}/consent/{userID}
+{assessmentBase}/#/protocol/{clinicID}/consent/{userID}
   ?patientLanguageID={languageId}
   &patientOEMID={oemID}
+  &protocolName=Revamp%20Scheudle%20a%20TeleConsultation
+  &dependent=true
   &fromWebView=ios
+  &ignoreLocationCheck=true
+  &disableCamera=true
   &openPickerInNative=true
-  &multiClinic=true
-  &masterClinic={profileClinicID}
 ```
 
-Optional checkboxes (appended only when selected):
+#### Schedules List (`patient-schedule`) — extra RPM link
 
-- `dependent=true`
-- `ignoreLocationCheck=true`
+```
+{rpmBase}/#/webview/{clinicID}/{userID}/patient-schedule
+  ?fromWebView=ios
+```
 
-`disableCamera` and `forWR` are hidden for now and are **not** added to the URL.
+#### Manage Profiles (`manage-profiles`) — extra RPM link
 
-`openPickerInNative=true` tells the web app **not** to open `<input type="file">`. Use native types 4 / 5 / 6 instead.
+```
+{rpmBase}/#/webview/{clinicID}/{userID}/manage-profiles
+  ?fromWebView=ios
+```
 
-Keyboard shrink is **not** mandatory. Leave **Shrink viewport when keyboard opens** unchecked (default) so the keyboard overlays the WebView.
+#### Teleconsult History (`teleconsultation-history`) — extra RPM link
+
+```
+{rpmBase}/#/webview/{clinicID}/{userID}/teleconsultation-history
+  ?fromWebView=ios
+```
+
+Only query param on RPM links: `fromWebView`. Live base: `https://{subdomain}.geniemd.net/{folder}/rpm`. Local: `http://localhost:4200/rpm`.
+
+| Param | Visit Doctor | Schedule Visit | Schedules / Profiles / History |
+|-------|--------------|----------------|--------------------------------|
+| `protocolName` | no | yes | no |
+| `dependent` | optional | yes | no |
+| `fromWebView` | yes | yes | yes |
+| `ignoreLocationCheck` | optional | yes | no |
+| `disableCamera` | no | yes | no |
+| `openPickerInNative` | yes | yes | no |
+| `showCQ` | optional | no | no |
+| `forWR` | no | no | no |
+
+`showCQ=true` → PTX forwards so RMX shows the connect queue page.
+
+Home also has **Shrink viewport when keyboard opens** (not a URL param). It is **not required** and defaults **off**: the keyboard overlays the WebView. Check it only if you want the WKWebView height to shrink so the layout viewport sits above the keyboard.
 
 ---
 
 ## Native bridge (types 1–8)
 
-Same contract as Android. Web calls `NativeApp.callback(...)` or `window.callNative(type, data)`.
+Full payloads, pickers, `openInApp`, `tel:` / `mailto:` / `sms:`, and JS helper:
 
-Must match PTX `bridge-action.constant.ts`.
+**[`../NATIVE_EVENTS.md`](../NATIVE_EVENTS.md)**
 
-| type | Meaning | Web → native | Native → web |
-|------|---------|--------------|--------------|
-| 1 | Waiting room | `{ url, success, openInBrowser }` | — (opens browser then closes WebView) |
-| 2 | Close WebView | `{ success, close }` | — |
-| 3 | Open schedule link | `{ url, success, openInBrowser }` | — (same as type 1) |
-| 4 | Photo picker | `{ accept: "image/*", source, multiple }` | `window.onNativeImagePicked` |
-| **5** **(new)** | Video picker | `{ accept: "video/*", source, multiple: false }` | `window.onNativeVideoPicked` (Record Video / Video Library / Choose File) |
-| **6** **(new)** | Document picker | `{ accept: "*/*", source: "files", multiple: false }` | `window.onNativeFilePicked` |
-| **7** **(new)** | Open a URL | `{ url, success, openInBrowser, target }` | — http(s): `_blank` = Safari, `_self` = same WebView. `tel:` / `mailto:` / `sms:` = system apps. Does **not** close. |
-| **8** **(new)** | Current location | `{ enableHighAccuracy, timeout }` | `window.onNativeLocation` |
+Same contract as Android. Web: `NativeApp.callback(...)` or `window.callNative(type, data)`.
 
-Types 4, 5, and 6 are separate. Do not answer a video or document request on `onNativeImagePicked`.
+Handler: `BrowserBridge.handle(json:host:)` in `BrowserBridge.swift`. Must match PTX `bridge-action.constant.ts`.
 
-Native always calls the page with a **JSON string**:
+| type | Meaning | Native → web |
+|------|---------|--------------|
+| 1 | Waiting room **or** stacked in-app document | — |
+| 2 | Close WebView | — |
+| 3 | Open schedule link | — |
+| 4 | Photo picker | `window.onNativeImagePicked` |
+| 5 | Video picker (Record / Library / File) | `window.onNativeVideoPicked` |
+| 6 | Document picker | `window.onNativeFilePicked` |
+| 7 | Open http(s) or `tel:` / `mailto:` / `sms:` | — (does not close) |
+| 8 | Current location | `window.onNativeLocation` |
 
-```javascript
-window.onNativeImagePicked(JSON.stringify({ ... }))
-window.onNativeVideoPicked(JSON.stringify({ ... }))
-window.onNativeFilePicked(JSON.stringify({ ... }))
-window.onNativeLocation(JSON.stringify({ ... }))
-```
-
-### Type 4 — Photo
-
-**Send:**
-
-```json
-{ "type": 4, "data": { "accept": "image/*", "source": "photoLibrary", "multiple": false } }
-```
-
-`multiple: true` allows more than one library photo. Camera always returns one file.
-
-**Receive** (`window.onNativeImagePicked`):
-
-```json
-{
-  "cancelled": false,
-  "success": true,
-  "files": [
-    {
-      "mimeType": "image/jpeg",
-      "fileName": "native-photo.jpg",
-      "dataUrl": "data:image/jpeg;base64,/9j/4AAQ..."
-    }
-  ]
-}
-```
-
-Cancel: `{ "cancelled": true, "success": false, "files": [] }`
-
-### Type 5 — Video **(new)**
-
-Native presents a chooser (same idea as type 4 photos). One file is returned on `window.onNativeVideoPicked`.
-
-| Chooser option | Source |
-|----------------|--------|
-| **Record Video** | Device camera (camera + microphone permission) |
-| **Video Library** | Photos picker, videos only |
-| **Choose File** | Files picker, video types |
-
-Cancel on the sheet, camera, library, or file picker returns a cancelled payload. `accept` / `source` / `multiple` are logged only; video always returns one file.
-
-**Send:**
-
-```json
-{ "type": 5, "data": { "accept": "video/*", "source": "camera-or-library", "multiple": false } }
-```
-
-**Receive** (`window.onNativeVideoPicked`):
-
-```json
-{
-  "cancelled": false,
-  "success": true,
-  "files": [
-    {
-      "mimeType": "video/mp4",
-      "fileName": "native-video.mp4",
-      "dataUrl": "data:video/mp4;base64,AAAA..."
-    }
-  ]
-}
-```
-
-### Type 6 — Document **(new)**
-
-**Send:**
-
-```json
-{ "type": 6, "data": { "accept": "*/*", "source": "files", "multiple": false } }
-```
-
-**Receive** (`window.onNativeFilePicked`):
-
-```json
-{
-  "cancelled": false,
-  "success": true,
-  "files": [
-    {
-      "mimeType": "application/pdf",
-      "fileName": "record.pdf",
-      "dataUrl": "data:application/pdf;base64,JVBERi0..."
-    }
-  ]
-}
-```
-
-### Type 7 — Open a URL **(new)**
-
-Does **not** close the WebView.
-
-**http(s):**
-
-```json
-{ "type": 7, "data": { "url": "https://example.com", "success": true, "openInBrowser": true, "target": "_blank" } }
-```
-
-- `target: "_blank"` or `openInBrowser: true` → open in Safari
-- `target: "_self"` → load inside the same WebView
-
-**`tel:` / `mailto:` / `sms:` (Call 911, mail, SMS):**
-
-```json
-{ "type": 7, "data": { "url": "tel:911", "success": true } }
-```
-
-```json
-{ "type": 7, "data": { "url": "mailto:support@example.com", "success": true } }
-```
-
-```json
-{ "type": 7, "data": { "url": "sms:+15555550100", "success": true } }
-```
-
-| Scheme | Opens |
-|--------|--------|
-| `tel:` | System Phone / dialer (never load in WKWebView) |
-| `mailto:` | System Mail |
-| `sms:` | System Messages |
-
-Same schemes also work on types **1** and **3**. If the page uses `<a href="tel:…">` (or mailto/sms), native intercepts navigation and opens the system app. App-scheme URLs leave the WebView open.
-
-### Type 8 — Location **(new)**
-
-**Send:**
-
-```json
-{ "type": 8, "data": { "enableHighAccuracy": false, "timeout": 30000 } }
-```
-
-**Receive** (`window.onNativeLocation`):
-
-Granted: `{ "success": true, "latitude": 37.77, "longitude": -122.42 }`
-
-Failed: `{ "success": false, "code": 1 }`
-
-| `code` | Meaning |
-|--------|---------|
-| `1` | Permission denied |
-| `2` | Position unavailable |
-| `3` | Timed out |
-
-Register the matching `window.onNative*` handler **before** sending the type. Parse the JSON string, convert each picker `dataUrl` to a `File`, and upload as usual.
-
-See `WebViewBrowserBridge/README.md` for types 1–3 and a full JS helper example.
+Types 4–6 are separate. Callbacks are **JSON strings**. Register `window.onNative*` before sending.
 
 ---
 
 ## Native logs
 
-Filter Xcode console for **`[WebViewBridge]`**. Type 1 (waiting room), type 3 (schedule link), and type 7 print the received URL.
+Filter Xcode console for **`[WebViewBridge]`**.

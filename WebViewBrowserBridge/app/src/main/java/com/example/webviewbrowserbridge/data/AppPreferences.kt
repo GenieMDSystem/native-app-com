@@ -17,14 +17,23 @@ class AppPreferences(context: Context) {
     fun getConfig(): AppConfig? {
         val subdomain = prefs.getString(KEY_SUBDOMAIN, null) ?: return null
         val folder = prefs.getString(KEY_FOLDER, null) ?: return null
-        return AppConfig(subdomain = subdomain, folder = folder)
+        val folder2 = prefs.getString(KEY_FOLDER_2, null)?.takeIf { it.isNotBlank() }
+        return AppConfig(subdomain = subdomain, folder = folder, folder2 = folder2)
     }
 
-    fun saveConfig(subdomain: String, folder: String) {
-        prefs.edit()
+    fun saveConfig(subdomain: String, folder: String, folder2: String? = null) {
+        val editor = prefs.edit()
             .putString(KEY_SUBDOMAIN, subdomain.trim())
             .putString(KEY_FOLDER, folder.trim())
-            .apply()
+
+        val secondary = folder2?.trim().orEmpty()
+        if (secondary.isBlank()) {
+            editor.remove(KEY_FOLDER_2)
+            editor.putBoolean(KEY_USE_FOLDER_2, false)
+        } else {
+            editor.putString(KEY_FOLDER_2, secondary)
+        }
+        editor.apply()
     }
 
     fun isLoggedIn(): Boolean =
@@ -86,6 +95,7 @@ class AppPreferences(context: Context) {
         return VisitDoctorFlags(
             dependent = prefs.getBoolean(KEY_FLAG_DEPENDENT, false),
             ignoreLocationCheck = prefs.getBoolean(KEY_FLAG_IGNORE_LOCATION, false),
+            showCQ = prefs.getBoolean(KEY_FLAG_SHOW_CQ, false),
         )
     }
 
@@ -93,6 +103,7 @@ class AppPreferences(context: Context) {
         prefs.edit()
             .putBoolean(KEY_FLAG_DEPENDENT, flags.dependent)
             .putBoolean(KEY_FLAG_IGNORE_LOCATION, flags.ignoreLocationCheck)
+            .putBoolean(KEY_FLAG_SHOW_CQ, flags.showCQ)
             .apply()
     }
 
@@ -100,6 +111,13 @@ class AppPreferences(context: Context) {
 
     fun setShrinkViewportOnKeyboard(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SHRINK_VIEWPORT, enabled).apply()
+    }
+
+    /** When true and folder2 is set, WebView URLs use folder2. */
+    fun isUsingFolder2(): Boolean = prefs.getBoolean(KEY_USE_FOLDER_2, false)
+
+    fun setUsingFolder2(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_USE_FOLDER_2, enabled).apply()
     }
 
     fun clearAll() {
@@ -111,6 +129,8 @@ class AppPreferences(context: Context) {
 
         private const val KEY_SUBDOMAIN = "subdomain"
         private const val KEY_FOLDER = "folder"
+        private const val KEY_FOLDER_2 = "folder_2"
+        private const val KEY_USE_FOLDER_2 = "use_folder_2"
         private const val KEY_LOCAL_MODE = "local_mode"
         private const val KEY_TOKEN = "token"
         private const val KEY_USER_ID = "user_id"
@@ -120,6 +140,7 @@ class AppPreferences(context: Context) {
         private const val KEY_DISPLAY_NAME = "display_name"
         private const val KEY_FLAG_DEPENDENT = "flag_dependent"
         private const val KEY_FLAG_IGNORE_LOCATION = "flag_ignore_location"
+        private const val KEY_FLAG_SHOW_CQ = "flag_show_cq"
         private const val KEY_SHRINK_VIEWPORT = "shrink_viewport_keyboard"
     }
 }
