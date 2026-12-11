@@ -29,17 +29,11 @@ struct WebViewScreen: View {
                         .lineLimit(1)
                         .frame(maxWidth: .infinity)
 
-                    if let shareURL = URL(string: urlString) {
-                        ShareLink(item: shareURL) {
-                            Image(systemName: "square.and.arrow.up")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(AppTheme.title)
-                                .frame(width: 44, height: 44)
-                        }
-                        .accessibilityLabel("Share")
-                    } else {
-                        Color.clear.frame(width: 44, height: 44)
-                    }
+                    ShareFileButton(
+                        remoteURLString: urlString,
+                        title: documentTitle.isEmpty ? "document" : documentTitle,
+                        onError: { appState.showToast($0) }
+                    )
                 }
                 .padding(.horizontal, 4)
                 .frame(height: 56)

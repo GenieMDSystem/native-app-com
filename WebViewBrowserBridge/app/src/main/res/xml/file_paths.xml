@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="webview_images" path="images/" />
     <cache-path name="webview_videos" path="videos/" />
+    <cache-path name="webview_docs" path="docs/" />
 </paths>

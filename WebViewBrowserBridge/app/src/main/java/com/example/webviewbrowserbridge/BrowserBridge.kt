@@ -67,7 +67,7 @@ data class NativeLocationRequest(
 interface BridgeCallbackHost {
     fun loadUrlInWebView(url: String)
     fun finishWithResult()
-    /** Push a stacked in-app WebView with a titled header (back + share). */
+    /** Push a stacked in-app WebView with a titled header (back + share file). */
     fun openStackedInApp(url: String, title: String)
     fun openNativeImagePicker(multiple: Boolean)
     fun openNativeVideoPicker()

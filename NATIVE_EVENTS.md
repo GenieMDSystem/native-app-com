@@ -87,6 +87,8 @@ Used after provider notify when `forWR=true`, and for teleconsult document links
 | `openInApp` | `true` → push a **stacked native page on top of the current WebView** (does **not** close it). Toolbar: back, `title`, share. Takes priority over `openInBrowser`. |
 | `title` | Toolbar title when `openInApp` is true (e.g. `e-MC`, `Memo`) |
 
+**Share (toolbar):** downloads the document and shares the **local file** (PDF/image/etc.), not the URL. PDFs render natively in the stacked viewer.
+
 `tel:` / `mailto:` / `sms:` open the system app and leave the WebView open.
 
 ---
@@ -243,7 +245,7 @@ Does **not** close the WebView (unlike types 1 / 3 for http browser opens). Also
 |-------------|----------|
 | `target: "_blank"` or `openInBrowser: true` | System browser / Safari; keep WebView open |
 | `target: "_self"` | Load inside same WebView |
-| `openInApp: true` | Stacked in-app WebView (back + title + share) |
+| `openInApp: true` | Stacked in-app viewer (back + `title` + share **file**) |
 | `tel:` | System dialer (Call 911) |
 | `mailto:` | System mail |
 | `sms:` | System SMS |

@@ -50,6 +50,7 @@
     <string name="webview_back">Back</string>
     <string name="webview_share">Share</string>
     <string name="webview_share_failed">Unable to share this document</string>
+    <string name="webview_share_preparing">Preparing file to share…</string>
     <string name="webview_pdf_failed">Unable to open this document</string>
     <string name="webview_loading">Loading…</string>
     <string name="picker_title">Upload a photo</string>

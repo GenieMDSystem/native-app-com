@@ -116,6 +116,8 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
 
     private var pickerAllowsMultiple = false
     private val stackedDocs = ArrayDeque<Pair<String, String>>()
+    /** Local file for the top stacked document (PDF/download) used by share. */
+    private var currentShareFile: File? = null
     private val pdfExecutor = Executors.newSingleThreadExecutor()
     private var pdfGeneration = 0
 
@@ -294,6 +296,7 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
         val top = stackedDocs.lastOrNull() ?: return
         documentTitle = top.second
         txtDocTitle.text = documentTitle.ifBlank { getString(R.string.app_name) }
+        currentShareFile = null
         stackedOverlay.visibility = View.VISIBLE
         showStackedLoading(true)
         if (isPdfUrl(top.first)) {
@@ -307,6 +310,7 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
             stackedPdfPages.removeAllViews()
             stackedProgressBar.isIndeterminate = false
             stackedWebView.visibility = View.VISIBLE
+            prepareShareFile(top.first)
             stackedWebView.loadUrl(top.first)
         }
     }
@@ -317,6 +321,7 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
         if (stackedDocs.isEmpty()) {
             Log.d(TAG, "Stacked doc dismissed — parent WebView still open")
             pdfGeneration += 1
+            currentShareFile = null
             stackedOverlay.visibility = View.GONE
             stackedWebView.loadUrl("about:blank")
             stackedPdfPages.removeAllViews()
@@ -359,6 +364,7 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
                 }
                 runOnUiThread {
                     if (generation != pdfGeneration) return@runOnUiThread
+                    currentShareFile = dest
                     renderPdfFile(dest)
                     showStackedLoading(false)
                 }
@@ -441,21 +447,112 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
     }
 
     private fun shareCurrentDocument() {
-        val url = stackedWebView.url?.takeIf { it.isNotBlank() && it != "about:blank" }
-            ?: stackedDocs.lastOrNull()?.first.orEmpty()
+        val cached = currentShareFile
+        if (cached != null && cached.exists() && cached.length() > 0L) {
+            shareLocalFile(cached)
+            return
+        }
+
+        val url = stackedDocs.lastOrNull()?.first.orEmpty()
         if (url.isBlank()) {
             Toast.makeText(this, R.string.webview_share_failed, Toast.LENGTH_SHORT).show()
             return
         }
+
+        Toast.makeText(this, R.string.webview_share_preparing, Toast.LENGTH_SHORT).show()
+        btnDocShare.isEnabled = false
+        pdfExecutor.execute {
+            try {
+                val file = downloadShareFile(url)
+                runOnUiThread {
+                    btnDocShare.isEnabled = true
+                    currentShareFile = file
+                    shareLocalFile(file)
+                }
+            } catch (e: Exception) {
+                Log.d(TAG, "Share download failed for $url", e)
+                runOnUiThread {
+                    btnDocShare.isEnabled = true
+                    Toast.makeText(this, R.string.webview_share_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun prepareShareFile(url: String) {
+        pdfExecutor.execute {
+            try {
+                val file = downloadShareFile(url)
+                runOnUiThread {
+                    if (stackedDocs.lastOrNull()?.first == url) {
+                        currentShareFile = file
+                    }
+                }
+            } catch (e: Exception) {
+                Log.d(TAG, "Background share prepare failed for $url", e)
+            }
+        }
+    }
+
+    private fun downloadShareFile(url: String): File {
+        val docsDir = File(cacheDir, "docs").apply { mkdirs() }
+        val extension = guessFileExtension(url)
+        val safeName = documentTitle
+            .ifBlank { "document" }
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .take(40)
+        val dest = File(docsDir, "share-${System.currentTimeMillis()}-$safeName$extension")
+        downloadToFile(url, dest)
+        if (dest.length() == 0L) {
+            throw IllegalStateException("Empty download")
+        }
+        return dest
+    }
+
+    private fun guessFileExtension(url: String): String {
+        val path = Uri.parse(url).path?.lowercase().orEmpty()
+        return when {
+            path.endsWith(".pdf") -> ".pdf"
+            path.endsWith(".png") -> ".png"
+            path.endsWith(".jpg") || path.endsWith(".jpeg") -> ".jpg"
+            path.endsWith(".doc") -> ".doc"
+            path.endsWith(".docx") -> ".docx"
+            else -> if (isPdfUrl(url)) ".pdf" else ".bin"
+        }
+    }
+
+    private fun mimeForFile(file: File): String {
+        return when (file.extension.lowercase()) {
+            "pdf" -> "application/pdf"
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            "doc" -> "application/msword"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            else -> "application/octet-stream"
+        }
+    }
+
+    private fun shareLocalFile(file: File) {
         try {
+            val uri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                file
+            )
             val share = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, documentTitle.ifBlank { getString(R.string.app_name) })
-                putExtra(Intent.EXTRA_TEXT, url)
+                type = mimeForFile(file)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(
+                    Intent.EXTRA_SUBJECT,
+                    documentTitle.ifBlank { getString(R.string.app_name) }
+                )
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                clipData = android.content.ClipData.newUri(contentResolver, file.name, uri)
             }
             startActivity(Intent.createChooser(share, getString(R.string.webview_share)))
+            Log.d(TAG, "Sharing local file: ${file.absolutePath}")
         } catch (e: Exception) {
-            Log.d(TAG, "Share failed for $url", e)
+            Log.d(TAG, "Share file failed: ${file.absolutePath}", e)
             Toast.makeText(this, R.string.webview_share_failed, Toast.LENGTH_SHORT).show()
         }
     }
