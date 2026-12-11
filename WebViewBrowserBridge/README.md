@@ -8,8 +8,8 @@ Kotlin Android app that:
 
 This README matches the PTX host-link / bridge docs and covers both native branches:
 
-- `v2-splash-login-page`
-- `visit-doctor-optional-params`
+- **Branch A** `v2-splash-login-page` — **Parkway** WebView links
+- **Branch B** `visit-doctor-optional-params` — **GenieMD** WebView links (this sample)
 
 | File | Role |
 |------|------|
@@ -51,15 +51,15 @@ Setup defaults (current v2 sample): `subdomain=mhc`, `folder=apps2` → `https:/
 
 ## Shared links by native branch
 
-| Branch | Home links | Notes |
-|--------|------------|-------|
-| `v2-splash-login-page` | **Visit Doctor Now**, **Schedule Visit Now**, **Schedules List** (`patient-schedule`), **Manage Profiles**, **Teleconsult History** | Full assessment query set including `protocolName`, `forWR`, `showCQ`, `disableCamera` |
-| `visit-doctor-optional-params` | **Visit Doctor** only (+ Logout) | Minimal always-on params; optional Home checkboxes / checkbox+inputs (`dependent`, `ignoreLocationCheck`, `protocolName`, `multiClinic`+`masterClinic`). Never sends `forWR` / `showCQ` / `disableCamera` |
+| Branch | Audience / links | Home | Notes |
+|--------|------------------|------|-------|
+| **A** `v2-splash-login-page` | **Parkway** WebView links | Visit Doctor Now, Schedule Visit Now, Schedules List, Manage Profiles, Teleconsult History | Full fixed Parkway query set (`protocolName`, `forWR`, `showCQ`, `disableCamera`, …) |
+| **B** `visit-doctor-optional-params` | **GenieMD** WebView links | Visit Doctor + Logout only | Minimal always-on params; optional Home checkboxes / inputs. Never auto-sends `forWR` / `showCQ` / `disableCamera` |
 
 ### This branch (`visit-doctor-optional-params`)
 
-Home follows **Branch B** below: **Visit Doctor** + **Logout** only.
-Optional query UI: `dependent`, `ignoreLocationCheck`, `protocolName` (checkbox + text), `multiClinic` (checkbox + `masterClinic` text).
+Home follows **Branch B** (GenieMD WebView links): **Visit Doctor** + **Logout** only.
+Optional query UI: `dependent`, `ignoreLocationCheck`, `protocolName` (checkbox + text — run a **specific assessment**), `multiClinic` (checkbox + `masterClinic` text).
 Text fields are **hidden** until their checkbox is enabled; params are appended only when enabled **and** the value is non-empty.
 Also keeps dual folders, Live/Local, shrink-viewport, close button, and stacked `openInApp` from the v2 merge.
 
@@ -83,9 +83,11 @@ Also keeps dual folders, Live/Local, shrink-viewport, close button, and stacked 
 
 ---
 
-## Branch A — `v2-splash-login-page`
+## Branch A — `v2-splash-login-page` (Parkway links)
 
-Builders: `visitDoctorUrl`, `scheduleVisitUrl`, `schedulesListUrl`, `manageProfilesUrl`, `teleconsultationHistoryUrl` in `AppDestinations.kt`.
+**Parkway** native WebView destinations: full home button set with fixed assessment / RPM query strings used by the Parkway host flow.
+
+Builders (reference on that branch): `visitDoctorUrl`, `scheduleVisitUrl`, `schedulesListUrl`, `manageProfilesUrl`, `teleconsultationHistoryUrl` in `AppDestinations.kt`.
 
 ### 1. Visit Doctor Now (waiting room / teleconsult)
 
@@ -193,7 +195,9 @@ https://mhc.geniemd.net/apps2/rpm/#/webview/1000254/0b4a…/teleconsultation-his
 
 ---
 
-## Branch B — `visit-doctor-optional-params`
+## Branch B — `visit-doctor-optional-params` (GenieMD WebView links)
+
+**GenieMD** native WebView destinations for this sample host: lean Visit Doctor URL with optional query controls.
 
 Home UI: **Visit Doctor** + **Logout**. Optional query controls are checkboxes (and checkbox + text where noted). Params are appended **only when enabled** (and when a text value is non-empty). Unchecked → not sent. Text fields stay **hidden** until their checkbox is on.
 
@@ -216,7 +220,7 @@ Home UI: **Visit Doctor** + **Logout**. Optional query controls are checkboxes (
 |---------|----|----------------|
 | Dependent | checkbox | checked → `&dependent=true` |
 | Ignore location check | checkbox | checked → `&ignoreLocationCheck=true` |
-| Protocol name | checkbox + text field | checked **and** text non-empty → `&protocolName={URL-encoded value}` |
+| Protocol name | checkbox + text field | checked **and** text non-empty → `&protocolName={URL-encoded value}` (runs that **specific assessment**) |
 | Multi-clinic | checkbox + `masterClinic` text | checked **and** `masterClinic` non-empty → `&multiClinic=true&masterClinic={value}` |
 
 **Always (no optional flags):**
@@ -298,8 +302,8 @@ Cached in native prefs and passed into `WebViewActivity` — not part of the PTX
 
 - **Type:** URL-encoded protocol title
 - **Examples:** `Revamp%20TeleConsultation`, `Revamp%20Scheudle%20a%20TeleConsultation`
-- **Purpose:** Tells PTX which protocol definition to load. Must match GenieMD / Protocol Designer exactly.
-- **Branches:** always on **v2** Visit + Schedule; optional checkbox + text on **visit-doctor-optional-params** (sent only when enabled and non-empty). Not on Schedules List.
+- **Purpose:** Run a **specific assessment** — tells PTX which protocol / assessment definition to load. Must match Protocol Designer (GenieMD) exactly. Without it, the clinic / route default protocol is used.
+- **Branches:** always on **Branch A (Parkway)** Visit + Schedule; optional checkbox + text on **Branch B (GenieMD)** Visit Doctor (sent only when enabled and non-empty). Not on Schedules List.
 - **Note:** Spaces must be `%20` (native encodes the text field).
 
 ##### `dependent`
@@ -404,7 +408,7 @@ Launcher → Setup (first time) → Login → Home → WebView
 ```
 
 - **Login:** username/password (`ValidateLogin` then `GET /resources/Profile/{token}`) **or** User ID (`GET /resources/Profile/{userID}`)
-- **This branch (Branch B) home:** Visit Doctor + Logout; optional `dependent` / `ignoreLocationCheck` / `protocolName` / `multiClinic`+`masterClinic`; shrink-viewport option  
+- **This branch (Branch B — GenieMD WebView links) home:** Visit Doctor + Logout; optional `dependent` / `ignoreLocationCheck` / `protocolName` (specific assessment) / `multiClinic`+`masterClinic`; shrink-viewport option  
 - **Logout:** clears session only; config remains  
 
 ---
