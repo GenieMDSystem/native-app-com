@@ -1,13 +1,16 @@
 package com.example.webviewbrowserbridge
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.util.Base64
 import android.util.Log
@@ -23,8 +26,10 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -42,9 +47,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 
 /**
  * Full-screen WebView with [BrowserBridge] injected as NativeApp.
@@ -86,6 +94,12 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
     private lateinit var webView: WebView
     private lateinit var progressBar: ProgressBar
     private lateinit var btnCloseWebView: ImageButton
+    private lateinit var stackedOverlay: View
+    private lateinit var stackedWebView: WebView
+    private lateinit var stackedPdfScroll: ScrollView
+    private lateinit var stackedPdfPages: LinearLayout
+    private lateinit var stackedProgressBar: ProgressBar
+    private lateinit var stackedLoading: View
     private lateinit var docHeader: LinearLayout
     private lateinit var txtDocTitle: TextView
     private lateinit var btnDocBack: ImageButton
@@ -94,12 +108,16 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
     private lateinit var fileChooserHelper: WebViewFileChooserHelper
     private lateinit var locationHelper: NativeLocationHelper
     private var cameraPhotoUri: Uri? = null
+    private var cameraVideoUri: Uri? = null
     private var pickerCancelledDelivered = false
     private var pendingPickerCallback = NativePickerCallback.IMAGE
     private var openInAppMode = false
     private var documentTitle = ""
 
     private var pickerAllowsMultiple = false
+    private val stackedDocs = ArrayDeque<Pair<String, String>>()
+    private val pdfExecutor = Executors.newSingleThreadExecutor()
+    private var pdfGeneration = 0
 
     /** Same callback iOS should use: window.onNativeImagePicked(jsonString). */
     private val nativeImagePickerSingle = registerForActivityResult(
@@ -162,7 +180,34 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
             deliverNativePickerResult(cancelled = true, files = emptyList())
             return@registerForActivityResult
         }
-        encodeUrisOnBackground(listOf(uri), NativePickerCallback.FILE)
+        encodeUrisOnBackground(listOf(uri), pendingPickerCallback)
+    }
+
+    private val videoCapturePermissions = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        val cameraGranted = ContextCompat.checkSelfPermission(
+            this,
+            android.Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        if (cameraGranted) {
+            launchVideoCapture()
+        } else {
+            Toast.makeText(this, R.string.picker_camera_unavailable, Toast.LENGTH_SHORT).show()
+            deliverNativePickerResult(cancelled = true, files = emptyList())
+        }
+    }
+
+    private val captureVideo = registerForActivityResult(
+        ActivityResultContracts.CaptureVideo()
+    ) { success ->
+        val uri = cameraVideoUri
+        cameraVideoUri = null
+        if (!success || uri == null) {
+            deliverNativePickerResult(cancelled = true, files = emptyList())
+            return@registerForActivityResult
+        }
+        encodeUrisOnBackground(listOf(uri), NativePickerCallback.VIDEO)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -185,37 +230,38 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
         webView = findViewById(R.id.webView)
         progressBar = findViewById(R.id.progressBar)
         btnCloseWebView = findViewById(R.id.btnCloseWebView)
+        stackedOverlay = findViewById(R.id.stackedOverlay)
+        stackedWebView = findViewById(R.id.stackedWebView)
+        stackedPdfScroll = findViewById(R.id.stackedPdfScroll)
+        stackedPdfPages = findViewById(R.id.stackedPdfPages)
+        stackedProgressBar = findViewById(R.id.stackedProgressBar)
+        stackedLoading = findViewById(R.id.stackedLoading)
         docHeader = findViewById(R.id.docHeader)
         txtDocTitle = findViewById(R.id.txtDocTitle)
         btnDocBack = findViewById(R.id.btnDocBack)
         btnDocShare = findViewById(R.id.btnDocShare)
 
-        if (openInAppMode) {
-            docHeader.visibility = View.VISIBLE
-            btnCloseWebView.visibility = View.GONE
-            txtDocTitle.text = documentTitle.ifBlank { getString(R.string.app_name) }
-            btnDocBack.setOnClickListener {
-                Log.d(TAG, "Doc back tapped — finishing stacked WebView")
+        stackedOverlay.visibility = View.GONE
+        btnDocBack.setOnClickListener { popStackedDoc() }
+        btnDocShare.setOnClickListener { shareCurrentDocument() }
+
+        if (showClose) {
+            btnCloseWebView.visibility = View.VISIBLE
+            btnCloseWebView.setOnClickListener {
+                Log.d(TAG, "Close button tapped — returning home")
                 finish()
             }
-            btnDocShare.setOnClickListener { shareCurrentDocument() }
         } else {
-            docHeader.visibility = View.GONE
-            if (showClose) {
-                btnCloseWebView.visibility = View.VISIBLE
-                btnCloseWebView.setOnClickListener {
-                    Log.d(TAG, "Close button tapped — returning home")
-                    finish()
-                }
-            } else {
-                btnCloseWebView.visibility = View.GONE
-            }
+            btnCloseWebView.visibility = View.GONE
         }
 
         applySystemBarInsets()
         configureWebView()
+        configureStackedWebView()
         attachClients()
+        attachStackedClients()
         injectJavaScriptBridge()
+        stackedWebView.addJavascriptInterface(BrowserBridge(this, this), BrowserBridge.INTERFACE_NAME)
         setupBackNavigation()
 
         // Ask once when WebView opens so camera/mic/location work without extra taps
@@ -230,7 +276,7 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
 
     override fun loadUrlInWebView(url: String) {
         Log.d(TAG, "Bridge requested WebView navigation: $url")
-        webView.loadUrl(url)
+        activeBridgeWebView().loadUrl(url)
     }
 
     override fun finishWithResult() {
@@ -240,20 +286,163 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
 
     override fun openStackedInApp(url: String, title: String) {
         Log.d(TAG, "Opening stacked in-app WebView title=$title url=$url")
-        startActivity(
-            createIntent(
-                context = this,
-                url = url,
-                showCloseButton = false,
-                openInApp = true,
-                title = title,
-            )
-        )
+        stackedDocs.addLast(url to title)
+        showStackedTop()
+    }
+
+    private fun showStackedTop() {
+        val top = stackedDocs.lastOrNull() ?: return
+        documentTitle = top.second
+        txtDocTitle.text = documentTitle.ifBlank { getString(R.string.app_name) }
+        stackedOverlay.visibility = View.VISIBLE
+        showStackedLoading(true)
+        if (isPdfUrl(top.first)) {
+            stackedWebView.stopLoading()
+            stackedWebView.loadUrl("about:blank")
+            stackedWebView.visibility = View.GONE
+            stackedPdfScroll.visibility = View.VISIBLE
+            loadStackedPdf(top.first)
+        } else {
+            stackedPdfScroll.visibility = View.GONE
+            stackedPdfPages.removeAllViews()
+            stackedProgressBar.isIndeterminate = false
+            stackedWebView.visibility = View.VISIBLE
+            stackedWebView.loadUrl(top.first)
+        }
+    }
+
+    private fun popStackedDoc() {
+        if (stackedDocs.isEmpty()) return
+        stackedDocs.removeLast()
+        if (stackedDocs.isEmpty()) {
+            Log.d(TAG, "Stacked doc dismissed — parent WebView still open")
+            pdfGeneration += 1
+            stackedOverlay.visibility = View.GONE
+            stackedWebView.loadUrl("about:blank")
+            stackedPdfPages.removeAllViews()
+            stackedPdfScroll.visibility = View.GONE
+            showStackedLoading(false)
+            documentTitle = ""
+        } else {
+            showStackedTop()
+        }
+    }
+
+    private fun isPdfUrl(url: String): Boolean {
+        val path = Uri.parse(url).path?.lowercase().orEmpty()
+        return path.endsWith(".pdf")
+    }
+
+    private fun showStackedLoading(show: Boolean) {
+        if (!::stackedLoading.isInitialized) return
+        stackedLoading.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) {
+            stackedProgressBar.isIndeterminate = true
+            stackedProgressBar.visibility = View.VISIBLE
+        } else {
+            stackedProgressBar.isIndeterminate = false
+            stackedProgressBar.visibility = View.GONE
+        }
+    }
+
+    private fun loadStackedPdf(url: String) {
+        val generation = ++pdfGeneration
+        stackedPdfPages.removeAllViews()
+        showStackedLoading(true)
+        Log.d(TAG, "Downloading stacked PDF: $url")
+        pdfExecutor.execute {
+            try {
+                val dest = File(File(cacheDir, "docs").apply { mkdirs() }, "stacked-$generation.pdf")
+                downloadToFile(url, dest)
+                if (dest.length() == 0L) {
+                    throw IllegalStateException("Empty PDF")
+                }
+                runOnUiThread {
+                    if (generation != pdfGeneration) return@runOnUiThread
+                    renderPdfFile(dest)
+                    showStackedLoading(false)
+                }
+            } catch (e: Exception) {
+                Log.d(TAG, "Stacked PDF failed: $url", e)
+                runOnUiThread {
+                    if (generation != pdfGeneration) return@runOnUiThread
+                    showStackedLoading(false)
+                    Toast.makeText(this, R.string.webview_pdf_failed, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun downloadToFile(url: String, dest: File) {
+        var current = url
+        var redirects = 0
+        while (redirects < 5) {
+            val connection = (URL(current).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = 20_000
+                readTimeout = 30_000
+                setRequestProperty("Accept", "application/pdf,*/*")
+            }
+            try {
+                val code = connection.responseCode
+                if (code in 300..399) {
+                    val next = connection.getHeaderField("Location") ?: break
+                    current = URL(URL(current), next).toString()
+                    redirects += 1
+                    continue
+                }
+                if (code !in 200..299) {
+                    throw IllegalStateException("HTTP $code")
+                }
+                connection.inputStream.use { input ->
+                    dest.outputStream().use { output -> input.copyTo(output) }
+                }
+                return
+            } finally {
+                connection.disconnect()
+            }
+        }
+        throw IllegalStateException("Too many redirects")
+    }
+
+    private fun renderPdfFile(file: File) {
+        stackedPdfPages.removeAllViews()
+        val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        val renderer = PdfRenderer(pfd)
+        try {
+            val targetWidth = stackedPdfScroll.width.takeIf { it > 0 }
+                ?: resources.displayMetrics.widthPixels
+            for (index in 0 until renderer.pageCount) {
+                renderer.openPage(index).use { page ->
+                    val scale = targetWidth.toFloat() / page.width.toFloat()
+                    val width = (page.width * scale).toInt().coerceAtLeast(1)
+                    val height = (page.height * scale).toInt().coerceAtLeast(1)
+                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    val image = ImageView(this).apply {
+                        adjustViewBounds = true
+                        setImageBitmap(bitmap)
+                        setPadding(0, 8, 0, 8)
+                    }
+                    stackedPdfPages.addView(
+                        image,
+                        LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        )
+                    )
+                }
+            }
+            Log.d(TAG, "Rendered stacked PDF pages=${renderer.pageCount}")
+        } finally {
+            renderer.close()
+            pfd.close()
+        }
     }
 
     private fun shareCurrentDocument() {
-        val url = webView.url?.takeIf { it.isNotBlank() }
-            ?: intent.getStringExtra(EXTRA_URL).orEmpty()
+        val url = stackedWebView.url?.takeIf { it.isNotBlank() && it != "about:blank" }
+            ?: stackedDocs.lastOrNull()?.first.orEmpty()
         if (url.isBlank()) {
             Toast.makeText(this, R.string.webview_share_failed, Toast.LENGTH_SHORT).show()
             return
@@ -300,11 +489,32 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
     }
 
     override fun openNativeVideoPicker() {
-        Log.d(TAG, "Opening native video picker")
+        Log.d(TAG, "Opening native video picker chooser")
         beginPicker(NativePickerCallback.VIDEO)
-        nativeVideoPicker.launch(
-            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-        )
+        val options = buildList {
+            if (packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+                add(getString(R.string.picker_record_video))
+            }
+            add(getString(R.string.picker_video_library))
+            add(getString(R.string.picker_choose_file))
+        }.toTypedArray()
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.picker_video_title)
+            .setItems(options) { _, which ->
+                when (options[which]) {
+                    getString(R.string.picker_record_video) -> requestCameraThenRecord()
+                    getString(R.string.picker_choose_file) -> nativeFilePicker.launch("video/*")
+                    else -> launchVideoLibrary()
+                }
+            }
+            .setNegativeButton(R.string.picker_cancel) { _, _ ->
+                deliverNativePickerResult(cancelled = true, files = emptyList())
+            }
+            .setOnCancelListener {
+                deliverNativePickerResult(cancelled = true, files = emptyList())
+            }
+            .show()
     }
 
     override fun openNativeFilePicker() {
@@ -357,6 +567,48 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
             takePicture.launch(outputUri)
         } catch (e: Exception) {
             Log.d(TAG, "Error launching camera", e)
+            Toast.makeText(this, R.string.picker_camera_unavailable, Toast.LENGTH_SHORT).show()
+            deliverNativePickerResult(cancelled = true, files = emptyList())
+        }
+    }
+
+    private fun launchVideoLibrary() {
+        nativeVideoPicker.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+        )
+    }
+
+    private fun requestCameraThenRecord() {
+        val cameraGranted = ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        val micGranted = ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (cameraGranted && micGranted) {
+            launchVideoCapture()
+            return
+        }
+        val needed = buildList {
+            if (!cameraGranted) add(android.Manifest.permission.CAMERA)
+            if (!micGranted) add(android.Manifest.permission.RECORD_AUDIO)
+        }.toTypedArray()
+        videoCapturePermissions.launch(needed)
+    }
+
+    private fun launchVideoCapture() {
+        try {
+            val videoFile = File(
+                File(cacheDir, "videos").apply { mkdirs() },
+                "CAMERA_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.mp4"
+            )
+            val outputUri = FileProvider.getUriForFile(
+                this,
+                "${packageName}.fileprovider",
+                videoFile
+            )
+            cameraVideoUri = outputUri
+            captureVideo.launch(outputUri)
+        } catch (e: Exception) {
+            Log.d(TAG, "Error launching video camera", e)
             Toast.makeText(this, R.string.picker_camera_unavailable, Toast.LENGTH_SHORT).show()
             deliverNativePickerResult(cancelled = true, files = emptyList())
         }
@@ -419,7 +671,7 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
             return
         }
         val script = "window.$functionName && window.$functionName(${JSONObject.quote(payload.toString())})"
-        webView.evaluateJavascript(script, null)
+        activeBridgeWebView().evaluateJavascript(script, null)
     }
 
     /**
@@ -621,13 +873,38 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
         Log.d(TAG, "WebView configured")
     }
 
+    private fun configureStackedWebView() {
+        stackedWebView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            cacheMode = WebSettings.LOAD_DEFAULT
+            setSupportZoom(true)
+            builtInZoomControls = true
+            displayZoomControls = false
+            setGeolocationEnabled(true)
+            mediaPlaybackRequiresUserGesture = false
+        }
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+                WebSettingsCompat.setRequestedWithHeaderOriginAllowList(
+                    stackedWebView.settings,
+                    emptySet()
+                )
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun injectJavaScriptBridge() {
         webView.addJavascriptInterface(BrowserBridge(this, this), BrowserBridge.INTERFACE_NAME)
         Log.d(TAG, "JS interface injected: ${BrowserBridge.INTERFACE_NAME}")
     }
 
     /** PTX prefers window.callNative(type, data) and falls back to NativeApp.callback. */
-    private fun injectCallNative() {
+    private fun injectCallNative(target: WebView = activeBridgeWebView()) {
         val script = """
             (function() {
               if (window.callNative) { return; }
@@ -640,7 +917,29 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
               };
             })();
         """.trimIndent()
-        webView.evaluateJavascript(script, null)
+        target.evaluateJavascript(script, null)
+    }
+
+    private fun handleAppSchemeUri(uri: Uri): Boolean {
+        val scheme = uri.scheme?.lowercase() ?: return false
+        if (scheme != "tel" && scheme != "mailto" && scheme != "sms") {
+            return false
+        }
+        return try {
+            val intent = when (scheme) {
+                "tel" -> Intent(Intent.ACTION_DIAL, uri)
+                else -> Intent(Intent.ACTION_VIEW, uri)
+            }
+            startActivity(intent)
+            true
+        } catch (e: ActivityNotFoundException) {
+            Log.d(TAG, "No app for scheme URL: $uri", e)
+            Toast.makeText(this, "Unable to open link", Toast.LENGTH_SHORT).show()
+            true
+        } catch (e: Exception) {
+            Log.d(TAG, "Failed to open scheme URL: $uri", e)
+            true
+        }
     }
 
     private fun attachClients() {
@@ -650,13 +949,14 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
                 request: WebResourceRequest?
             ): Boolean {
                 Log.d(TAG, "shouldOverrideUrlLoading: ${request?.url}")
-                return false
+                return request?.url?.let { handleAppSchemeUri(it) } == true
             }
 
             @Deprecated("Deprecated in Java")
             override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
                 Log.d(TAG, "shouldOverrideUrlLoading (legacy): $url")
-                return false
+                if (url.isNullOrBlank()) return false
+                return handleAppSchemeUri(Uri.parse(url))
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -668,7 +968,7 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
             override fun onPageFinished(view: WebView?, url: String?) {
                 Log.d(TAG, "onPageFinished / Page loaded: $url")
                 progressBar.visibility = View.GONE
-                injectCallNative()
+                injectCallNative(view ?: webView)
             }
 
             override fun onReceivedError(
@@ -744,11 +1044,90 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
         }
     }
 
+    private fun attachStackedClients() {
+        stackedWebView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                return request?.url?.let { handleAppSchemeUri(it) } == true
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                if (url.isNullOrBlank()) return false
+                return handleAppSchemeUri(Uri.parse(url))
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                stackedProgressBar.visibility = View.VISIBLE
+                stackedProgressBar.progress = 0
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                if (stackedPdfScroll.visibility != View.VISIBLE) {
+                    showStackedLoading(false)
+                }
+                injectCallNative(view ?: stackedWebView)
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                if (request?.isForMainFrame == true && stackedPdfScroll.visibility != View.VISIBLE) {
+                    showStackedLoading(false)
+                }
+            }
+        }
+        stackedWebView.setDownloadListener { url, _, _, mimeType, _ ->
+            if (mimeType?.contains("pdf", ignoreCase = true) == true || isPdfUrl(url.orEmpty())) {
+                Log.d(TAG, "Stacked WebView download intercepted as PDF: $url")
+                stackedWebView.visibility = View.GONE
+                stackedPdfScroll.visibility = View.VISIBLE
+                loadStackedPdf(url)
+            }
+        }
+        stackedWebView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                if (stackedPdfScroll.visibility == View.VISIBLE) return
+                if (newProgress >= 100) {
+                    showStackedLoading(false)
+                }
+            }
+
+            override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                Log.d(
+                    TAG,
+                    "Stacked JS console — ${consoleMessage?.message()}"
+                )
+                return true
+            }
+        }
+    }
+
+    private fun isStackedVisible(): Boolean {
+        return ::stackedOverlay.isInitialized && stackedOverlay.visibility == View.VISIBLE
+    }
+
+    private fun activeBridgeWebView(): WebView {
+        return if (isStackedVisible()) stackedWebView else webView
+    }
+
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
+                    if (isStackedVisible()) {
+                        if (stackedWebView.visibility == View.VISIBLE && stackedWebView.canGoBack()) {
+                            stackedWebView.goBack()
+                        } else {
+                            popStackedDoc()
+                        }
+                        return
+                    }
                     if (webView.canGoBack()) {
                         webView.goBack()
                     } else {
@@ -762,6 +1141,15 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
     override fun onDestroy() {
         locationHelper.cancel()
         fileChooserHelper.cancel()
+        pdfExecutor.shutdownNow()
+        if (::stackedWebView.isInitialized) {
+            stackedWebView.apply {
+                loadUrl("about:blank")
+                stopLoading()
+                removeAllViews()
+                destroy()
+            }
+        }
         webView.apply {
             loadUrl("about:blank")
             stopLoading()

@@ -9,12 +9,25 @@ enum AppRoute: Equatable {
     case webView(url: String, showCloseButton: Bool)
 }
 
+struct StackedDoc: Equatable, Identifiable {
+    let id: UUID
+    let url: String
+    let title: String
+
+    init(url: String, title: String) {
+        self.id = UUID()
+        self.url = url
+        self.title = title
+    }
+}
+
 @Observable
 final class AppState {
     var route: AppRoute = .splash
     var toastMessage: String?
     var config: AppConfig?
     var session: UserSession?
+    var stackedDocs: [StackedDoc] = []
 
     /// When true, opens the legacy hybrid WebView (UIImagePickerController + main-thread inject)
     /// to help reproduce Photo Library dismiss freezes seen in client apps.
@@ -112,10 +125,22 @@ final class AppState {
     }
 
     func openWebView(url: String, showCloseButton: Bool = false) {
+        stackedDocs.removeAll()
         route = .webView(url: url, showCloseButton: showCloseButton)
     }
 
+    func openStackedInApp(url: String, title: String) {
+        stackedDocs.append(StackedDoc(url: url, title: title))
+    }
+
+    func popStackedDoc() {
+        if !stackedDocs.isEmpty {
+            stackedDocs.removeLast()
+        }
+    }
+
     func closeWebView() {
+        stackedDocs.removeAll()
         route = .home
     }
 

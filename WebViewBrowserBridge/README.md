@@ -13,6 +13,7 @@ This README matches the PTX host-link / bridge docs and covers both native branc
 
 | File | Role |
 |------|------|
+| [`../NATIVE_EVENTS.md`](../NATIVE_EVENTS.md) | Native events types 1–8 (Android + iOS) |
 | `AppDestinations.kt` | Builds Visit Doctor / Schedule Visit / Schedules List URLs |
 | `BrowserBridge.kt` | `NativeApp.callback` types 1–8 |
 | `WebViewActivity.kt` | Full-screen WebView + native pickers |
@@ -348,307 +349,30 @@ Cached in native prefs and passed into `WebViewActivity` — not part of the PTX
 
 ---
 
-## Native bridge events — detailed reference
+## Native bridge events
 
-Web → native:
+Full payloads, pickers, `openInApp`, `tel:` / `mailto:` / `sms:`, and JS helper:
 
-```javascript
-window.callNative(type, data);
-// or
-NativeApp.callback(JSON.stringify({ type, data }));
-```
+**[`../NATIVE_EVENTS.md`](../NATIVE_EVENTS.md)**
 
-Native handler: `BrowserBridge.callback(json)` in `BrowserBridge.kt`.
+Web → native: `window.callNative(type, data)` or `NativeApp.callback(JSON.stringify({ type, data }))`.
 
-Must match PTX `bridge-action.constant.ts`.
+Handler: `BrowserBridge.callback(json)` in `BrowserBridge.kt`. Must match PTX `bridge-action.constant.ts`.
+
+`fromWebView=android` on Visit Doctor / Schedule Visit URLs.
 
 | type | Constant | Meaning | Native → web |
 |------|----------|---------|--------------|
-| 1 | `WAITING_ROOM` | Open waiting-room connect URL | — |
-| 2 | `SCHEDULE` | Close WebView / return home | — |
+| 1 | `WAITING_ROOM` | Waiting-room URL **or** stacked in-app document | — |
+| 2 | `SCHEDULE` | Close WebView → home | — |
 | 3 | `OPEN_SCHEDULE_LINK` | Open schedule URL | — |
 | 4 | `OPEN_NATIVE_IMAGE_PICKER` | Photo picker | `window.onNativeImagePicked` |
-| 5 | `OPEN_NATIVE_VIDEO_PICKER` | Video picker | `window.onNativeVideoPicked` |
+| 5 | `OPEN_NATIVE_VIDEO_PICKER` | Video picker (Record / Library / File) | `window.onNativeVideoPicked` |
 | 6 | `OPEN_NATIVE_FILE_PICKER` | Document picker | `window.onNativeFilePicked` |
 | 7 | `OPEN_EXTERNAL_LINK` | Open http(s) or `tel:` / `mailto:` / `sms:` | — (WebView stays open) |
-| 8 | `GET_NATIVE_LOCATION` | Current GPS location | `window.onNativeLocation` |
+| 8 | `GET_NATIVE_LOCATION` | Current GPS | `window.onNativeLocation` |
 
-Types **4 / 5 / 6** are separate. Never answer video/document on `onNativeImagePicked`.
-
-Callbacks always pass a **JSON string**. Register the handler **before** calling native.
-
-```javascript
-window.onNativeImagePicked(JSON.stringify({ ... }))
-window.onNativeVideoPicked(JSON.stringify({ ... }))
-window.onNativeFilePicked(JSON.stringify({ ... }))
-window.onNativeLocation(JSON.stringify({ ... }))
-```
-
----
-
-### Type `1` — Waiting room / in-app doc (`WAITING_ROOM`)
-
-Used after provider notify when `forWR=true`, **and** for teleconsult document links (e-MC, memo, referral, invoice) opened as a stacked native screen.
-
-**Waiting room / external browser:**
-
-```json
-{
-  "type": 1,
-  "data": {
-    "url": "https://…/rpm/#/…/connect?type=video&status=waitingroom&showCQ=true",
-    "success": true,
-    "openInBrowser": true
-  }
-}
-```
-
-**Stacked in-app document (teleconsult history):**
-
-```json
-{
-  "type": 1,
-  "data": {
-    "url": "https://…/document.pdf",
-    "success": true,
-    "title": "e-MC",
-    "openInApp": true
-  }
-}
-```
-
-| Field | Description |
-|-------|-------------|
-| `url` | Full waiting-room connect URL or document URL |
-| `success` | `false` → error toast only |
-| `openInBrowser` | `true` → system browser, then close WebView → home. `false` → same WebView |
-| `openInApp` | `true` → push a **stacked** WebView with toolbar (back + title + share). Parent WebView stays open. Takes priority over `openInBrowser`. |
-| `title` | Toolbar title when `openInApp` is true (e.g. `e-MC`, `Memo`) |
-
-Also accepts `tel:` / `mailto:` / `sms:` (system app; WebView usually stays open).
-
----
-
-### Type `2` — Close WebView (`SCHEDULE`)
-
-```json
-{ "type": 2, "data": { "success": true } }
-```
-
-or `{ "close": true }`. If either flag is true, close WebView → home.
-
----
-
-### Type `3` — Open schedule link (`OPEN_SCHEDULE_LINK`)
-
-Same open rules as type 1 (browser vs WebView, then home when opening browser).
-
-```json
-{
-  "type": 3,
-  "data": {
-    "url": "https://example.com/schedule/1",
-    "success": true,
-    "openInBrowser": true
-  }
-}
-```
-
----
-
-### Type `4` — Native photo picker (`OPEN_NATIVE_IMAGE_PICKER`)
-
-Use when `openPickerInNative=true`. Do **not** open `<input type="file">`.
-
-**Send:**
-
-```json
-{
-  "type": 4,
-  "data": {
-    "accept": "image/*",
-    "source": "camera-or-library",
-    "multiple": false
-  }
-}
-```
-
-| Field | Required | Description |
-|-------|----------|-------------|
-| `accept` | no | Logged; native always picks images |
-| `source` | no | Logged; shows **Take Photo** + **Photo Library** |
-| `multiple` | no | `true` allows multiple library photos; camera = one file |
-
-**Receive:** `window.onNativeImagePicked(jsonString)`
-
-Success:
-
-```json
-{
-  "cancelled": false,
-  "success": true,
-  "files": [
-    {
-      "mimeType": "image/jpeg",
-      "fileName": "native-photo.jpg",
-      "dataUrl": "data:image/jpeg;base64,/9j/4AAQ..."
-    }
-  ]
-}
-```
-
-Cancel: `{ "cancelled": true, "success": false, "files": [] }`
-
-| Result field | Description |
-|--------------|-------------|
-| `cancelled` | User dismissed the picker |
-| `success` | At least one usable file when `true` |
-| `files[].mimeType` | e.g. `image/jpeg` |
-| `files[].fileName` | Display / upload name |
-| `files[].dataUrl` | Base64 data URL |
-
----
-
-### Type `5` — Native video picker (`OPEN_NATIVE_VIDEO_PICKER`)
-
-Answers on `window.onNativeVideoPicked` only.
-
-| Chooser option | Source |
-|----------------|--------|
-| Record Video | Device camera (+ microphone) |
-| Video Library | Photos picker, videos only |
-| Choose File | Files picker, video types |
-
-**Send:**
-
-```json
-{
-  "type": 5,
-  "data": {
-    "accept": "video/*",
-    "source": "camera-or-library",
-    "multiple": false
-  }
-}
-```
-
-`multiple` ignored; always one video. Same `files[]` shape (`mimeType` e.g. `video/mp4`).
-
----
-
-### Type `6` — Native document picker (`OPEN_NATIVE_FILE_PICKER`)
-
-Medical records / any file → `window.onNativeFilePicked`.
-
-```json
-{
-  "type": 6,
-  "data": {
-    "accept": "*/*",
-    "source": "files",
-    "multiple": false
-  }
-}
-```
-
-Same `files[]` shape (`mimeType` e.g. `application/pdf`).
-
----
-
-### Type `7` — Open a URL (`OPEN_EXTERNAL_LINK`)
-
-Does **not** close the WebView (unlike types 1 / 3 for http browser opens).
-
-**http(s):**
-
-```json
-{
-  "type": 7,
-  "data": {
-    "url": "https://example.com",
-    "success": true,
-    "openInBrowser": true,
-    "target": "_blank"
-  }
-}
-```
-
-**App schemes:**
-
-```json
-{ "type": 7, "data": { "url": "tel:911", "success": true } }
-```
-
-```json
-{ "type": 7, "data": { "url": "mailto:support@example.com", "success": true } }
-```
-
-```json
-{ "type": 7, "data": { "url": "sms:+15555550100", "success": true } }
-```
-
-| Field / URL | Behavior |
-|-------------|----------|
-| `target: "_blank"` or `openInBrowser: true` | System browser; keep WebView open |
-| `target: "_self"` | Load inside same WebView |
-| `tel:` | System dialer (Call 911) |
-| `mailto:` | System mail |
-| `sms:` | System SMS |
-
-`tel:` / `mailto:` / `sms:` also work on types 1 and 3. Intercept in-page `<a href="tel:…">` the same way.
-
----
-
-### Type `8` — Current location (`GET_NATIVE_LOCATION`)
-
-**Send:**
-
-```json
-{
-  "type": 8,
-  "data": {
-    "enableHighAccuracy": false,
-    "timeout": 30000
-  }
-}
-```
-
-| Field | Description |
-|-------|-------------|
-| `enableHighAccuracy` | Prefer GPS when `true` |
-| `timeout` | ms before `code: 3` |
-
-**Receive:** `window.onNativeLocation(jsonString)`
-
-Granted: `{ "success": true, "latitude": 37.77, "longitude": -122.42 }`  
-Failed: `{ "success": false, "code": 1 }` (`1` denied, `2` unavailable, `3` timeout)
-
----
-
-## Example: calling native from the page
-
-```javascript
-function sendToNative(type, data) {
-  if (window.NativeApp && window.NativeApp.callback) {
-    window.NativeApp.callback(JSON.stringify({ type: type, data: data }));
-  } else if (typeof window.callNative === "function") {
-    window.callNative(type, data);
-  } else {
-    console.warn("Native bridge not available");
-  }
-}
-
-sendToNative(2, { close: true });
-sendToNative(1, { url: "https://example.com", success: true, openInBrowser: true });
-sendToNative(1, { url: "https://example.com/doc.pdf", success: true, title: "e-MC", openInApp: true });
-sendToNative(4, { accept: "image/*", multiple: false });
-sendToNative(5, { accept: "video/*", source: "camera-or-library", multiple: false });
-sendToNative(6, { accept: "*/*", source: "files", multiple: false });
-sendToNative(7, { url: "tel:911", success: true });
-sendToNative(8, { enableHighAccuracy: false, timeout: 30000 });
-```
-
-Always guard for `NativeApp` / `callNative` so the same page can run in a desktop browser.
+Types **4 / 5 / 6** are separate. Callbacks pass a **JSON string**. Register handlers before calling native.
 
 ### Security notes
 

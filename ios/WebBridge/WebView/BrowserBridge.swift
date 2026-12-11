@@ -3,6 +3,7 @@ import UIKit
 
 // Callback types from JavaScript -> native. Must match PTX bridge-action.constant.ts.
 // type 1 WAITING_ROOM: { type: 1, data: { url, success, openInBrowser } }
+//   or stacked in-app doc: { url, success, title, openInApp: true }
 // type 2 SCHEDULE / CLOSE: { type: 2, data: { success: true } } or { close: true }
 // type 3 OPEN_SCHEDULE_LINK: { type: 3, data: { url, success, openInBrowser } }
 // type 4 OPEN_NATIVE_IMAGE_PICKER: { type: 4, data: { accept, source, multiple } }
@@ -30,6 +31,8 @@ struct UrlBridgeData {
     let success: Bool
     let openInBrowser: Bool
     let target: String
+    let openInApp: Bool
+    let title: String
 }
 
 struct ScheduleBridgeData {
@@ -43,6 +46,7 @@ protocol BridgeCallbackHost: AnyObject {
     func loadUrlInWebView(_ url: String)
     func finishWithResult()
     func showBridgeMessage(_ message: String)
+    func openStackedInApp(url: String, title: String)
     func openNativeImagePicker(multiple: Bool)
     func openNativeVideoPicker()
     func openNativeFilePicker()
@@ -143,15 +147,22 @@ enum BrowserBridge {
             return
         }
 
+        if isAppSchemeURL(payload.url) {
+            DispatchQueue.main.async {
+                openAppScheme(payload.url, host: host)
+            }
+            return
+        }
+
         guard isValidHTTPURL(payload.url) else {
             host.showBridgeMessage("Invalid URL")
             return
         }
 
-        let openInBrowser = payload.openInBrowser || payload.target != "_self"
-
         DispatchQueue.main.async {
-            if openInBrowser {
+            if payload.openInApp {
+                host.openStackedInApp(url: payload.url, title: payload.title)
+            } else if payload.openInBrowser || payload.target != "_self" {
                 openInBrowser(payload.url, host: host)
                 if closeAfterBrowser {
                     host.finishWithResult()
@@ -180,15 +191,18 @@ enum BrowserBridge {
         }
         print("[WebViewBridge] ========== \(label) ==========")
         print("[WebViewBridge] url=\(payload.url)")
-        print("[WebViewBridge] success=\(payload.success) openInBrowser=\(payload.openInBrowser) target=\(payload.target)")
+        print("[WebViewBridge] success=\(payload.success) openInBrowser=\(payload.openInBrowser) openInApp=\(payload.openInApp) title=\(payload.title) target=\(payload.target)")
         print("[WebViewBridge] ==========================================")
     }
 
     private static func parseUrlData(_ data: [String: Any]) -> UrlBridgeData {
         let target = (data["target"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedTarget = (target?.isEmpty == false) ? target! : "_blank"
+        let openInApp = parseBool(data["openInApp"])
         let openInBrowser: Bool
-        if data["openInBrowser"] != nil {
+        if openInApp {
+            openInBrowser = false
+        } else if data["openInBrowser"] != nil {
             openInBrowser = parseBool(data["openInBrowser"])
         } else {
             openInBrowser = resolvedTarget != "_self"
@@ -197,7 +211,9 @@ enum BrowserBridge {
             url: data["url"] as? String ?? "",
             success: parseBool(data["success"]),
             openInBrowser: openInBrowser,
-            target: resolvedTarget
+            target: resolvedTarget,
+            openInApp: openInApp,
+            title: (data["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         )
     }
 
@@ -235,6 +251,26 @@ enum BrowserBridge {
                 host.showBridgeMessage("Failed to open browser")
             }
         }
+    }
+
+    private static func openAppScheme(_ urlString: String, host: BridgeCallbackHost) {
+        guard let url = URL(string: urlString) else {
+            host.showBridgeMessage("Invalid URL")
+            return
+        }
+        UIApplication.shared.open(url) { success in
+            if !success {
+                host.showBridgeMessage("Unable to open link")
+            }
+        }
+    }
+
+    private static func isAppSchemeURL(_ urlString: String) -> Bool {
+        guard !urlString.isEmpty,
+              let url = URL(string: urlString),
+              let scheme = url.scheme?.lowercased()
+        else { return false }
+        return scheme == "tel" || scheme == "mailto" || scheme == "sms"
     }
 
     private static func isValidHTTPURL(_ urlString: String) -> Bool {

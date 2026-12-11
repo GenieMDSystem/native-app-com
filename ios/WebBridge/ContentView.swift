@@ -15,10 +15,37 @@ struct ContentView: View {
             case .home:
                 HomeView(appState: appState)
             case .webView(let url, let showClose):
-                WebViewScreen(appState: appState, urlString: url, showCloseButton: showClose)
+                ZStack {
+                    WebViewScreen(
+                        appState: appState,
+                        urlString: url,
+                        showCloseButton: showClose,
+                        onClose: { appState.closeWebView() },
+                        onStackedInApp: { docURL, title in
+                            appState.openStackedInApp(url: docURL, title: title)
+                        }
+                    )
+                    if let doc = appState.stackedDocs.last {
+                        WebViewScreen(
+                            appState: appState,
+                            urlString: doc.url,
+                            showCloseButton: false,
+                            openInApp: true,
+                            documentTitle: doc.title,
+                            onBack: { appState.popStackedDoc() },
+                            onClose: { appState.popStackedDoc() },
+                            onStackedInApp: { docURL, title in
+                                appState.openStackedInApp(url: docURL, title: title)
+                            }
+                        )
+                        .id(doc.id)
+                        .transition(.move(edge: .trailing))
+                    }
+                }
             }
         }
         .animation(.easeInOut(duration: 0.25), value: routeKey)
+        .animation(.easeInOut(duration: 0.25), value: appState.stackedDocs.count)
         .overlay(alignment: .bottom) {
             if let message = appState.toastMessage {
                 Text(message)

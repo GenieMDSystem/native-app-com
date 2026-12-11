@@ -179,6 +179,12 @@ class BrowserBridge(
             return
         }
 
+        // tel:/mailto:/sms: must open the system app — never load in the WebView.
+        if (isAppSchemeUrl(payload.url)) {
+            mainHandler.post { openAppScheme(payload.url) }
+            return
+        }
+
         if (!isValidHttpUrl(payload.url)) {
             Log.d(TAG, "Error: rejected invalid URL: ${payload.url}")
             toast("Invalid URL")
@@ -240,15 +246,15 @@ class BrowserBridge(
 
     private fun parseUrlData(data: JSONObject): UrlBridgeData {
         val target = data.optString("target", "_blank").ifBlank { "_blank" }
-        val openInApp = data.optBoolean("openInApp", false)
+        val openInApp = parseBridgeBool(data, "openInApp")
         val openInBrowser = when {
             openInApp -> false
-            data.has("openInBrowser") -> data.optBoolean("openInBrowser", false)
+            data.has("openInBrowser") -> parseBridgeBool(data, "openInBrowser")
             else -> target != "_self"
         }
         return UrlBridgeData(
             url = data.optString("url", ""),
-            success = data.optBoolean("success", false),
+            success = parseBridgeBool(data, "success"),
             openInBrowser = openInBrowser,
             target = target,
             openInApp = openInApp,
@@ -285,6 +291,47 @@ class BrowserBridge(
         } catch (e: Exception) {
             Log.d(TAG, "Error: failed to launch browser for URL: $url", e)
             toast("Failed to open browser")
+        }
+    }
+
+    private fun openAppScheme(url: String) {
+        Log.d(TAG, "App-scheme launch requested: $url")
+        try {
+            val uri = Uri.parse(url)
+            val intent = when (uri.scheme?.lowercase()) {
+                "tel" -> Intent(Intent.ACTION_DIAL, uri)
+                else -> Intent(Intent.ACTION_VIEW, uri)
+            }.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            Log.d(TAG, "App-scheme launch success: $url")
+        } catch (e: ActivityNotFoundException) {
+            Log.d(TAG, "Error: no app available for URL: $url", e)
+            toast("Unable to open link")
+        } catch (e: Exception) {
+            Log.d(TAG, "Error: failed to open app scheme URL: $url", e)
+            toast("Unable to open link")
+        }
+    }
+
+    private fun isAppSchemeUrl(url: String): Boolean {
+        if (url.isBlank()) return false
+        return try {
+            val scheme = Uri.parse(url).scheme?.lowercase()
+            scheme == "tel" || scheme == "mailto" || scheme == "sms"
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun parseBridgeBool(data: JSONObject, key: String): Boolean {
+        if (!data.has(key) || data.isNull(key)) return false
+        return when (val value = data.opt(key)) {
+            is Boolean -> value
+            is Number -> value.toInt() != 0
+            is String -> value.equals("true", ignoreCase = true) || value == "1"
+            else -> false
         }
     }
 
