@@ -54,27 +54,14 @@ Setup defaults (current v2 sample): `subdomain=mhc`, `folder=apps2` → `https:/
 | Branch | Home links | Notes |
 |--------|------------|-------|
 | `v2-splash-login-page` | **Visit Doctor Now**, **Schedule Visit Now**, **Schedules List** (`patient-schedule`), **Manage Profiles**, **Teleconsult History** | Full assessment query set including `protocolName`, `forWR`, `showCQ`, `disableCamera` |
-| `visit-doctor-optional-params` | **Visit Doctor** only (+ Logout) | Minimal always-on params; optional flags via home checkboxes; **no** `protocolName` / `forWR` / `showCQ` / `disableCamera` by default |
+| `visit-doctor-optional-params` | **Visit Doctor** only (+ Logout) | Minimal always-on params; optional Home checkboxes / checkbox+inputs (`dependent`, `ignoreLocationCheck`, `protocolName`, `multiClinic`+`masterClinic`). Never sends `forWR` / `showCQ` / `disableCamera` |
 
-### This merged branch (`v2-splash-login-page` + `visit-doctor-optional-params`)
+### This branch (`visit-doctor-optional-params`)
 
-Home shows all v2 links. **Visit Doctor Now** uses the optional-params builder:
-
-```
-{assessmentBase}/#/protocol/{clinicID}/consent/{userID}
-  ?patientLanguageID={languageId}
-  &patientOEMID={oemID}
-  &fromWebView=android
-  &openPickerInNative=true
-  [&dependent=true]            // optional checkbox
-  [&ignoreLocationCheck=true]  // optional checkbox
-  [&showCQ=true]               // optional checkbox
-```
-
-- `protocolName`, `disableCamera` and `forWR` are not added to Visit Doctor.
-- **Schedule Visit Now** keeps the full v2 query set (`protocolName`, `dependent`, `ignoreLocationCheck`, `disableCamera`, `openPickerInNative`).
-- **Shrink viewport when keyboard opens** (WebView option, default off) is kept from `visit-doctor-optional-params` and applies to Visit Doctor / Schedule Visit WebViews.
-- Close button, stacked `openInApp` document viewer, dual folders (Folder 1 ⇄ Folder 2) and `tel:` / `mailto:` / `sms:` handling are all active.
+Home follows **Branch B** below: **Visit Doctor** + **Logout** only.
+Optional query UI: `dependent`, `ignoreLocationCheck`, `protocolName` (checkbox + text), `multiClinic` (checkbox + `masterClinic` text).
+Text fields are **hidden** until their checkbox is enabled; params are appended only when enabled **and** the value is non-empty.
+Also keeps dual folders, Live/Local, shrink-viewport, close button, and stacked `openInApp` from the v2 merge.
 
 ### Path params (assessment links)
 
@@ -208,7 +195,7 @@ https://mhc.geniemd.net/apps2/rpm/#/webview/1000254/0b4a…/teleconsultation-his
 
 ## Branch B — `visit-doctor-optional-params`
 
-Home UI: **Visit Doctor** + **Logout**. Optional query flags are **checkboxes** (appended only when checked).
+Home UI: **Visit Doctor** + **Logout**. Optional query controls are checkboxes (and checkbox + text where noted). Params are appended **only when enabled** (and when a text value is non-empty). Unchecked → not sent. Text fields stay **hidden** until their checkbox is on.
 
 ### Visit Doctor — always included
 
@@ -220,16 +207,17 @@ Home UI: **Visit Doctor** + **Logout**. Optional query flags are **checkboxes** 
   &openPickerInNative=true
 ```
 
-- `protocolName` is **not** added (protocol comes from clinic / route defaults).
-- `disableCamera`, `forWR`, and `showCQ` are **hidden** on this branch and are **not** added to the URL.
-- This branch does **not** ship Schedule Visit or Schedules List home buttons.
+- `disableCamera`, `forWR`, and `showCQ` are **not** on Home and are **never** added to the URL.
+- This branch does **not** ship Schedule Visit, Schedules List, Manage Profiles, or Teleconsult History home buttons.
 
-### Optional checkboxes (appended only when selected)
+### Optional Home controls
 
-| Checkbox | Appended when checked |
-|----------|------------------------|
-| Dependent | `&dependent=true` |
-| Ignore location check | `&ignoreLocationCheck=true` |
+| Control | UI | Appended when |
+|---------|----|----------------|
+| Dependent | checkbox | checked → `&dependent=true` |
+| Ignore location check | checkbox | checked → `&ignoreLocationCheck=true` |
+| Protocol name | checkbox + text field | checked **and** text non-empty → `&protocolName={URL-encoded value}` |
+| Multi-clinic | checkbox + `masterClinic` text | checked **and** `masterClinic` non-empty → `&multiClinic=true&masterClinic={value}` |
 
 **Always (no optional flags):**
 
@@ -237,30 +225,34 @@ Home UI: **Visit Doctor** + **Logout**. Optional query flags are **checkboxes** 
 …/consent/{userID}?patientLanguageID=1&patientOEMID=100&fromWebView=android&openPickerInNative=true
 ```
 
-**Optional flags checked:**
+**Optional flags + fields filled:**
 
 ```
-…/consent/{userID}?patientLanguageID=1&patientOEMID=100&fromWebView=android&openPickerInNative=true&dependent=true&ignoreLocationCheck=true
+…/consent/{userID}?patientLanguageID=1&patientOEMID=100&fromWebView=android&openPickerInNative=true
+  &dependent=true
+  &ignoreLocationCheck=true
+  &protocolName=Revamp%20TeleConsultation
+  &multiClinic=true
+  &masterClinic=1000254
 ```
 
-### Multi-clinic
+### Multi-clinic (when enabled on Home)
 
-When multi-clinic:
-
-- Path `{clinicID}` = **selected** clinic id
-- Query: `multiClinic=true&masterClinic={profileClinicID}`
+- Path `{clinicID}` = clinic used in the route (typically the **selected** clinic)
+- Query (only if multi-clinic checkbox is on **and** masterClinic has a value):
+  `multiClinic=true&masterClinic={enteredMasterClinicId}`
 
 ```
-…/#/protocol/{selectedClinicID}/consent/{userID}
+…/#/protocol/{clinicID}/consent/{userID}
   ?patientLanguageID={languageId}
   &patientOEMID={oemID}
   &fromWebView=android
   &openPickerInNative=true
   &multiClinic=true
-  &masterClinic={profileClinicID}
+  &masterClinic={masterClinic}
 ```
 
-Do **not** add `multiClinic` / `masterClinic` for a single-clinic user.
+Do **not** enable multi-clinic / leave masterClinic empty for a single-clinic user — those params will not be sent.
 
 ### WebView option (not a URL param)
 
@@ -270,19 +262,19 @@ Do **not** add `multiClinic` / `masterClinic` for a single-clinic user.
 
 Cached in native prefs and passed into `WebViewActivity` — not part of the PTX query string.
 
-| Param on visit-doctor branch | Always | Optional checkbox | Not used |
-|------------------------------|--------|-------------------|----------|
-| `patientLanguageID` | yes | | |
-| `patientOEMID` | yes | | |
-| `fromWebView` | yes | | |
-| `openPickerInNative` | yes | | |
-| `dependent` | | yes | |
-| `ignoreLocationCheck` | | yes | |
-| `multiClinic` / `masterClinic` | when multi-clinic | | |
-| `protocolName` | | | not added |
-| `disableCamera` | | | not added |
-| `forWR` | | | not added |
-| `showCQ` | | | not added |
+| Param on visit-doctor branch | Always | Optional checkbox | Optional checkbox + text | Not used |
+|------------------------------|--------|-------------------|--------------------------|----------|
+| `patientLanguageID` | yes | | | |
+| `patientOEMID` | yes | | | |
+| `fromWebView` | yes | | | |
+| `openPickerInNative` | yes | | | |
+| `dependent` | | yes | | |
+| `ignoreLocationCheck` | | yes | | |
+| `protocolName` | | | yes | |
+| `multiClinic` / `masterClinic` | | | yes (both together) | |
+| `disableCamera` | | | | not added |
+| `forWR` | | | | not added |
+| `showCQ` | | | | not added |
 
 ---
 
@@ -307,8 +299,8 @@ Cached in native prefs and passed into `WebViewActivity` — not part of the PTX
 - **Type:** URL-encoded protocol title
 - **Examples:** `Revamp%20TeleConsultation`, `Revamp%20Scheudle%20a%20TeleConsultation`
 - **Purpose:** Tells PTX which protocol definition to load. Must match GenieMD / Protocol Designer exactly.
-- **Branches:** **v2 only** (Visit + Schedule). **Not** on `visit-doctor-optional-params` or Schedules List.
-- **Note:** Spaces must be `%20`. Change in `AppDestinations.kt` for production names.
+- **Branches:** always on **v2** Visit + Schedule; optional checkbox + text on **visit-doctor-optional-params** (sent only when enabled and non-empty). Not on Schedules List.
+- **Note:** Spaces must be `%20` (native encodes the text field).
 
 ##### `dependent`
 
@@ -362,9 +354,9 @@ Cached in native prefs and passed into `WebViewActivity` — not part of the PTX
 
 ##### `multiClinic` / `masterClinic`
 
-- **`multiClinic=true`:** path clinic = selected clinic
-- **`masterClinic={profileClinicID}`:** profile/master clinic id
-- Documented on **visit-doctor-optional-params**; also valid if v2 sends them
+- **`multiClinic=true`:** path clinic is the selected clinic for the visit
+- **`masterClinic={id}`:** profile / master clinic id (Home text field on Branch B)
+- **Branches:** optional checkbox + `masterClinic` text on **visit-doctor-optional-params** — both query params are sent together only when the checkbox is on **and** `masterClinic` is non-empty. Also valid if v2 sends them.
 - Do not send for single-clinic users
 
 ---
@@ -412,8 +404,7 @@ Launcher → Setup (first time) → Login → Home → WebView
 ```
 
 - **Login:** username/password (`ValidateLogin` then `GET /resources/Profile/{token}`) **or** User ID (`GET /resources/Profile/{userID}`)
-- **v2 home:** Visit Doctor / Schedule Visit / Schedules List / Manage Profiles / Teleconsult History  
-- **merged home:** v2 links plus optional Visit Doctor checkboxes (`dependent`, `ignoreLocationCheck`, `showCQ`) and the shrink-viewport option  
+- **This branch (Branch B) home:** Visit Doctor + Logout; optional `dependent` / `ignoreLocationCheck` / `protocolName` / `multiClinic`+`masterClinic`; shrink-viewport option  
 - **Logout:** clears session only; config remains  
 
 ---

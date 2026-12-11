@@ -13,9 +13,12 @@ import com.example.webviewbrowserbridge.data.AppConfig
 import com.example.webviewbrowserbridge.data.AppPreferences
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.switchmaterial.SwitchMaterial
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 
 /**
- * Home screen after login. Opens WebViews with URLs built from cached config + profile.
+ * Home screen after login (Branch B — visit-doctor-optional-params).
+ * Buttons: Visit Doctor + Logout. Optional query: dependent, ignoreLocationCheck.
  */
 class MainActivity : AppCompatActivity() {
 
@@ -100,24 +103,57 @@ class MainActivity : AppCompatActivity() {
 
         val checkDependent = findViewById<MaterialCheckBox>(R.id.checkDependent)
         val checkIgnoreLocation = findViewById<MaterialCheckBox>(R.id.checkIgnoreLocation)
-        val checkShowCQ = findViewById<MaterialCheckBox>(R.id.checkShowCQ)
+        val checkProtocolName = findViewById<MaterialCheckBox>(R.id.checkProtocolName)
+        val layoutProtocolName = findViewById<TextInputLayout>(R.id.layoutProtocolName)
+        val inputProtocolName = findViewById<TextInputEditText>(R.id.inputProtocolName)
+        val checkMultiClinic = findViewById<MaterialCheckBox>(R.id.checkMultiClinic)
+        val layoutMasterClinic = findViewById<TextInputLayout>(R.id.layoutMasterClinic)
+        val inputMasterClinic = findViewById<TextInputEditText>(R.id.inputMasterClinic)
+
         val savedFlags = prefs.getVisitDoctorFlags()
         checkDependent.isChecked = savedFlags.dependent
         checkIgnoreLocation.isChecked = savedFlags.ignoreLocationCheck
-        checkShowCQ.isChecked = savedFlags.showCQ
+        checkProtocolName.isChecked = savedFlags.protocolNameEnabled
+        inputProtocolName.setText(savedFlags.protocolName)
+        checkMultiClinic.isChecked = savedFlags.multiClinicEnabled
+        inputMasterClinic.setText(savedFlags.masterClinic)
+
+        fun syncOptionalInputs() {
+            layoutProtocolName.visibility =
+                if (checkProtocolName.isChecked) View.VISIBLE else View.GONE
+            layoutMasterClinic.visibility =
+                if (checkMultiClinic.isChecked) View.VISIBLE else View.GONE
+        }
+        syncOptionalInputs()
 
         fun currentFlags(): VisitDoctorFlags {
             return VisitDoctorFlags(
                 dependent = checkDependent.isChecked,
                 ignoreLocationCheck = checkIgnoreLocation.isChecked,
-                showCQ = checkShowCQ.isChecked,
+                protocolNameEnabled = checkProtocolName.isChecked,
+                protocolName = inputProtocolName.text?.toString().orEmpty(),
+                multiClinicEnabled = checkMultiClinic.isChecked,
+                masterClinic = inputMasterClinic.text?.toString().orEmpty(),
             )
         }
 
         val persistFlags = { prefs.saveVisitDoctorFlags(currentFlags()) }
         checkDependent.setOnCheckedChangeListener { _, _ -> persistFlags() }
         checkIgnoreLocation.setOnCheckedChangeListener { _, _ -> persistFlags() }
-        checkShowCQ.setOnCheckedChangeListener { _, _ -> persistFlags() }
+        checkProtocolName.setOnCheckedChangeListener { _, _ ->
+            syncOptionalInputs()
+            persistFlags()
+        }
+        checkMultiClinic.setOnCheckedChangeListener { _, _ ->
+            syncOptionalInputs()
+            persistFlags()
+        }
+        inputProtocolName.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) persistFlags()
+        }
+        inputMasterClinic.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) persistFlags()
+        }
 
         val checkShrinkViewport = findViewById<MaterialCheckBox>(R.id.checkShrinkViewport)
         checkShrinkViewport.isChecked = prefs.isShrinkViewportOnKeyboard()
@@ -140,46 +176,6 @@ class MainActivity : AppCompatActivity() {
             )
             Log.d(TAG, "Visit Doctor URL: $url shrinkViewport=$shrinkViewport")
             openWebView(url, showCloseButton = true, shrinkViewport = shrinkViewport)
-        }
-
-        findViewById<Button>(R.id.btnScheduleVisit).setOnClickListener {
-            val url = AppDestinations.scheduleVisitUrl(
-                activeConfig(),
-                profile,
-                switchLocal.isChecked
-            )
-            Log.d(TAG, "Schedule Visit URL: $url")
-            openWebView(url, showCloseButton = true)
-        }
-
-        findViewById<Button>(R.id.btnSchedulesList).setOnClickListener {
-            val url = AppDestinations.schedulesListUrl(
-                activeConfig(),
-                profile,
-                switchLocal.isChecked
-            )
-            Log.d(TAG, "Schedules List URL: $url")
-            openWebView(url, showCloseButton = false)
-        }
-
-        findViewById<Button>(R.id.btnManageProfiles).setOnClickListener {
-            val url = AppDestinations.manageProfilesUrl(
-                activeConfig(),
-                profile,
-                switchLocal.isChecked
-            )
-            Log.d(TAG, "Manage Profiles URL: $url")
-            openWebView(url, showCloseButton = false)
-        }
-
-        findViewById<Button>(R.id.btnTeleconsultHistory).setOnClickListener {
-            val url = AppDestinations.teleconsultationHistoryUrl(
-                activeConfig(),
-                profile,
-                switchLocal.isChecked
-            )
-            Log.d(TAG, "Teleconsult History URL: $url")
-            openWebView(url, showCloseButton = false)
         }
 
         findViewById<Button>(R.id.btnLogout).setOnClickListener {

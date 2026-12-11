@@ -1,20 +1,27 @@
 package com.example.webviewbrowserbridge
 
+import android.net.Uri
 import com.example.webviewbrowserbridge.data.AppConfig
 import com.example.webviewbrowserbridge.data.UserProfile
 
 /**
  * Optional Visit Doctor query params (selected on Home).
- * [showCQ] adds `showCQ=true` (show Connect Queue page).
+ * Checkbox-only: [dependent], [ignoreLocationCheck].
+ * Checkbox + value: [protocolNameEnabled]/[protocolName], [multiClinicEnabled]+[masterClinic].
+ * Never auto-added: `showCQ`, `disableCamera`, `forWR`.
  */
 data class VisitDoctorFlags(
     val dependent: Boolean = false,
     val ignoreLocationCheck: Boolean = false,
-    val showCQ: Boolean = false,
+    val protocolNameEnabled: Boolean = false,
+    val protocolName: String = "",
+    val multiClinicEnabled: Boolean = false,
+    val masterClinic: String = "",
 )
 
 /**
  * Builds WebView URLs from saved environment + logged-in profile.
+ * Home uses [visitDoctorUrl] only (Branch B). Other builders remain for reference / bridge flows.
  */
 object AppDestinations {
 
@@ -43,14 +50,11 @@ object AppDestinations {
     }
 
     /**
-     * Visit Doctor url.
+     * Visit Doctor (Branch B).
      *
-     * live:  https://{subdomain}.geniemd.net/{folder}/assessment/#/protocol/...
-     * local: http://localhost:4201/#/protocol/...
-     *
-     * Always includes fromWebView + openPickerInNative.
-     * Optional flags are appended only when selected in the UI.
-     * protocolName, disableCamera and forWR are never added.
+     * Always: patientLanguageID, patientOEMID, fromWebView, openPickerInNative.
+     * Optional checkboxes: dependent, ignoreLocationCheck.
+     * Optional checkbox+input: protocolName; multiClinic=true + masterClinic (both only when enabled and value set).
      */
     fun visitDoctorUrl(
         config: AppConfig,
@@ -72,11 +76,22 @@ object AppDestinations {
             append("&openPickerInNative=true")
             if (flags.dependent) append("&dependent=true")
             if (flags.ignoreLocationCheck) append("&ignoreLocationCheck=true")
-            if (flags.showCQ) append("&showCQ=true")
+
+            val protocolName = flags.protocolName.trim()
+            if (flags.protocolNameEnabled && protocolName.isNotEmpty()) {
+                append("&protocolName=")
+                append(Uri.encode(protocolName))
+            }
+
+            val masterClinic = flags.masterClinic.trim()
+            if (flags.multiClinicEnabled && masterClinic.isNotEmpty()) {
+                append("&multiClinic=true")
+                append("&masterClinic=")
+                append(Uri.encode(masterClinic))
+            }
         }
     }
 
-    /** schedule a teleconsultation url. */
     fun scheduleVisitUrl(config: AppConfig, profile: UserProfile, useLocal: Boolean = false): String {
         return buildString {
             append(assessmentBase(config, useLocal))
@@ -92,32 +107,14 @@ object AppDestinations {
         }
     }
 
-    /**
-     * schedules list url.
-     *
-     * live:  https://{subdomain}.geniemd.net/{folder}/rpm/#/webview/...
-     * local: http://localhost:4200/rpm/#/webview/...
-     */
     fun schedulesListUrl(config: AppConfig, profile: UserProfile, useLocal: Boolean = false): String {
         return rpmWebviewUrl(config, profile, "patient-schedule", useLocal)
     }
 
-    /**
-     * manage profiles url (dependents / account).
-     *
-     * live:  https://{subdomain}.geniemd.net/{folder}/rpm/#/webview/.../manage-profiles
-     * local: http://localhost:4200/rpm/#/webview/.../manage-profiles
-     */
     fun manageProfilesUrl(config: AppConfig, profile: UserProfile, useLocal: Boolean = false): String {
         return rpmWebviewUrl(config, profile, "manage-profiles", useLocal)
     }
 
-    /**
-     * teleconsultation history url.
-     *
-     * live:  https://{subdomain}.geniemd.net/{folder}/rpm/#/webview/.../teleconsultation-history
-     * local: http://localhost:4200/rpm/#/webview/.../teleconsultation-history
-     */
     fun teleconsultationHistoryUrl(
         config: AppConfig,
         profile: UserProfile,

@@ -95,7 +95,10 @@ class AppPreferences(context: Context) {
         return VisitDoctorFlags(
             dependent = prefs.getBoolean(KEY_FLAG_DEPENDENT, false),
             ignoreLocationCheck = prefs.getBoolean(KEY_FLAG_IGNORE_LOCATION, false),
-            showCQ = prefs.getBoolean(KEY_FLAG_SHOW_CQ, false),
+            protocolNameEnabled = prefs.getBoolean(KEY_FLAG_PROTOCOL_NAME, false),
+            protocolName = prefs.getString(KEY_PROTOCOL_NAME_VALUE, "").orEmpty(),
+            multiClinicEnabled = prefs.getBoolean(KEY_FLAG_MULTI_CLINIC, false),
+            masterClinic = prefs.getString(KEY_MASTER_CLINIC_VALUE, "").orEmpty(),
         )
     }
 
@@ -103,7 +106,10 @@ class AppPreferences(context: Context) {
         prefs.edit()
             .putBoolean(KEY_FLAG_DEPENDENT, flags.dependent)
             .putBoolean(KEY_FLAG_IGNORE_LOCATION, flags.ignoreLocationCheck)
-            .putBoolean(KEY_FLAG_SHOW_CQ, flags.showCQ)
+            .putBoolean(KEY_FLAG_PROTOCOL_NAME, flags.protocolNameEnabled)
+            .putString(KEY_PROTOCOL_NAME_VALUE, flags.protocolName)
+            .putBoolean(KEY_FLAG_MULTI_CLINIC, flags.multiClinicEnabled)
+            .putString(KEY_MASTER_CLINIC_VALUE, flags.masterClinic)
             .apply()
     }
 
@@ -140,7 +146,10 @@ class AppPreferences(context: Context) {
         private const val KEY_DISPLAY_NAME = "display_name"
         private const val KEY_FLAG_DEPENDENT = "flag_dependent"
         private const val KEY_FLAG_IGNORE_LOCATION = "flag_ignore_location"
-        private const val KEY_FLAG_SHOW_CQ = "flag_show_cq"
+        private const val KEY_FLAG_PROTOCOL_NAME = "flag_protocol_name"
+        private const val KEY_PROTOCOL_NAME_VALUE = "protocol_name_value"
+        private const val KEY_FLAG_MULTI_CLINIC = "flag_multi_clinic"
+        private const val KEY_MASTER_CLINIC_VALUE = "master_clinic_value"
         private const val KEY_SHRINK_VIEWPORT = "shrink_viewport_keyboard"
     }
 }

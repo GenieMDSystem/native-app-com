@@ -20,7 +20,10 @@ final class AppPreferences {
         static let localMode = "local_mode"
         static let flagDependent = "flag_dependent"
         static let flagIgnoreLocation = "flag_ignore_location"
-        static let flagShowCQ = "flag_show_cq"
+        static let flagProtocolName = "flag_protocol_name"
+        static let protocolNameValue = "protocol_name_value"
+        static let flagMultiClinic = "flag_multi_clinic"
+        static let masterClinicValue = "master_clinic_value"
         static let shrinkViewport = "shrink_viewport_keyboard"
     }
 
@@ -123,13 +126,19 @@ final class AppPreferences {
             VisitDoctorFlags(
                 dependent: defaults.bool(forKey: Key.flagDependent),
                 ignoreLocationCheck: defaults.bool(forKey: Key.flagIgnoreLocation),
-                showCQ: defaults.bool(forKey: Key.flagShowCQ)
+                protocolNameEnabled: defaults.bool(forKey: Key.flagProtocolName),
+                protocolName: defaults.string(forKey: Key.protocolNameValue) ?? "",
+                multiClinicEnabled: defaults.bool(forKey: Key.flagMultiClinic),
+                masterClinic: defaults.string(forKey: Key.masterClinicValue) ?? ""
             )
         }
         set {
             defaults.set(newValue.dependent, forKey: Key.flagDependent)
             defaults.set(newValue.ignoreLocationCheck, forKey: Key.flagIgnoreLocation)
-            defaults.set(newValue.showCQ, forKey: Key.flagShowCQ)
+            defaults.set(newValue.protocolNameEnabled, forKey: Key.flagProtocolName)
+            defaults.set(newValue.protocolName, forKey: Key.protocolNameValue)
+            defaults.set(newValue.multiClinicEnabled, forKey: Key.flagMultiClinic)
+            defaults.set(newValue.masterClinic, forKey: Key.masterClinicValue)
         }
     }
 

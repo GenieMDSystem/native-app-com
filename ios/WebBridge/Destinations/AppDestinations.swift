@@ -1,15 +1,20 @@
 import Foundation
 
 /// Optional Visit Doctor query params (selected on Home).
-/// `showCQ` adds `showCQ=true` (show Connect Queue page).
+/// Checkbox-only: `dependent`, `ignoreLocationCheck`.
+/// Checkbox + value: `protocolNameEnabled`+`protocolName`, `multiClinicEnabled`+`masterClinic`.
 struct VisitDoctorFlags: Equatable {
     var dependent = false
     var ignoreLocationCheck = false
-    var showCQ = false
+    var protocolNameEnabled = false
+    var protocolName = ""
+    var multiClinicEnabled = false
+    var masterClinic = ""
 }
 
 /// Builds WebView URLs from saved environment + logged-in profile.
 /// Uses `fromWebView=ios` (Android uses `android`).
+/// Home uses `visitDoctorUrl` only (Branch B).
 enum AppDestinations {
     private static let platform = "ios"
 
@@ -37,12 +42,10 @@ enum AppDestinations {
         useLocalHost(useLocal) ? localRpmBase : "\(config.baseUrl)/\(config.folder)/rpm"
     }
 
-    /// Visit Doctor
-    /// live:  https://{subdomain}.geniemd.net/{folder}/assessment/#/protocol/...
-    /// local: http://localhost:4201/#/protocol/...
-    /// Always includes fromWebView + openPickerInNative.
-    /// Optional flags are appended only when selected in the UI.
-    /// protocolName, disableCamera, and forWR are not added.
+    /// Visit Doctor (Branch B).
+    /// Always: patientLanguageID, patientOEMID, fromWebView, openPickerInNative.
+    /// Optional checkboxes: dependent, ignoreLocationCheck.
+    /// Optional checkbox+input: protocolName; multiClinic=true + masterClinic.
     static func visitDoctorUrl(
         config: AppConfig,
         profile: UserProfileData,
@@ -57,11 +60,22 @@ enum AppDestinations {
         url += "&openPickerInNative=true"
         if flags.dependent { url += "&dependent=true" }
         if flags.ignoreLocationCheck { url += "&ignoreLocationCheck=true" }
-        if flags.showCQ { url += "&showCQ=true" }
+
+        let protocolName = flags.protocolName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if flags.protocolNameEnabled, !protocolName.isEmpty {
+            let encoded = protocolName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? protocolName
+            url += "&protocolName=\(encoded)"
+        }
+
+        let masterClinic = flags.masterClinic.trimmingCharacters(in: .whitespacesAndNewlines)
+        if flags.multiClinicEnabled, !masterClinic.isEmpty {
+            let encoded = masterClinic.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? masterClinic
+            url += "&multiClinic=true&masterClinic=\(encoded)"
+        }
+
         return url
     }
 
-    /// Schedule a teleconsultation
     static func scheduleVisitUrl(config: AppConfig, profile: UserProfileData, useLocal: Bool = false) -> String {
         var url = "\(assessmentBase(config: config, useLocal: useLocal))/#/protocol/"
         url += "\(profile.clinicID)/consent/\(profile.userID)"
@@ -76,19 +90,14 @@ enum AppDestinations {
         return url
     }
 
-    /// Schedules list
-    /// live:  https://{subdomain}.geniemd.net/{folder}/rpm/#/webview/...
-    /// local: http://localhost:4200/rpm/#/webview/...
     static func schedulesListUrl(config: AppConfig, profile: UserProfileData, useLocal: Bool = false) -> String {
         rpmWebviewUrl(config: config, profile: profile, path: "patient-schedule", useLocal: useLocal)
     }
 
-    /// Manage profiles (dependents / account)
     static func manageProfilesUrl(config: AppConfig, profile: UserProfileData, useLocal: Bool = false) -> String {
         rpmWebviewUrl(config: config, profile: profile, path: "manage-profiles", useLocal: useLocal)
     }
 
-    /// Teleconsultation history
     static func teleconsultationHistoryUrl(config: AppConfig, profile: UserProfileData, useLocal: Bool = false) -> String {
         rpmWebviewUrl(config: config, profile: profile, path: "teleconsultation-history", useLocal: useLocal)
     }

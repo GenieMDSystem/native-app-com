@@ -140,12 +140,48 @@
             android:textColor="@color/home_title" />
 
         <com.google.android.material.checkbox.MaterialCheckBox
-            android:id="@+id/checkShowCQ"
+            android:id="@+id/checkProtocolName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/query_protocol_name"
+            android:textColor="@color/home_title" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/layoutProtocolName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:hint="@string/query_protocol_name_hint">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/inputProtocolName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="text"
+                android:maxLines="1" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.checkbox.MaterialCheckBox
+            android:id="@+id/checkMultiClinic"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/query_multi_clinic"
+            android:textColor="@color/home_title" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/layoutMasterClinic"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="16dp"
-            android:text="@string/query_show_cq"
-            android:textColor="@color/home_title" />
+            android:hint="@string/query_master_clinic_hint">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/inputMasterClinic"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="text"
+                android:maxLines="1" />
+        </com.google.android.material.textfield.TextInputLayout>
 
         <TextView
             android:layout_width="match_parent"
@@ -168,48 +204,8 @@
             android:id="@+id/btnVisitDoctor"
             android:layout_width="match_parent"
             android:layout_height="56dp"
-            android:layout_marginBottom="16dp"
-            android:text="@string/btn_visit_doctor"
-            android:textAllCaps="false"
-            android:textSize="16sp" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnScheduleVisit"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-            android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_marginBottom="16dp"
-            android:text="@string/btn_schedule_visit"
-            android:textAllCaps="false"
-            android:textSize="16sp" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnSchedulesList"
-            style="@style/Widget.MaterialComponents.Button.TextButton"
-            android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_marginBottom="16dp"
-            android:text="@string/btn_schedules_list"
-            android:textAllCaps="false"
-            android:textSize="16sp" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnManageProfiles"
-            style="@style/Widget.MaterialComponents.Button.TextButton"
-            android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_marginBottom="16dp"
-            android:text="@string/btn_manage_profiles"
-            android:textAllCaps="false"
-            android:textSize="16sp" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnTeleconsultHistory"
-            style="@style/Widget.MaterialComponents.Button.TextButton"
-            android:layout_width="match_parent"
-            android:layout_height="56dp"
             android:layout_marginBottom="24dp"
-            android:text="@string/btn_teleconsult_history"
+            android:text="@string/btn_visit_doctor"
             android:textAllCaps="false"
             android:textSize="16sp" />
 
