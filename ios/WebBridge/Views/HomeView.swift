@@ -3,6 +3,11 @@ import SwiftUI
 struct HomeView: View {
     @Bindable var appState: AppState
     @State private var flags = VisitDoctorFlags()
+    @FocusState private var focusedField: OptionalField?
+
+    private enum OptionalField {
+        case protocolName, masterClinic
+    }
 
     var body: some View {
         ScrollView {
@@ -76,11 +81,18 @@ struct HomeView: View {
                     flagToggle("dependent=true", isOn: $flags.dependent)
                     flagToggle("ignoreLocationCheck=true", isOn: $flags.ignoreLocationCheck)
 
-                    flagToggle("protocolName", isOn: $flags.protocolNameEnabled)
+                    flagToggle("protocolName", isOn: Binding(
+                        get: { flags.protocolNameEnabled },
+                        set: { enabled in
+                            flags.protocolNameEnabled = enabled
+                            if !enabled { focusedField = nil }
+                        }
+                    ))
                     if flags.protocolNameEnabled {
                         TextField("Protocol name (e.g. Revamp TeleConsultation)", text: $flags.protocolName)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+                            .focused($focusedField, equals: .protocolName)
                             .padding(12)
                             .background(Color.white)
                             .overlay(
@@ -89,11 +101,18 @@ struct HomeView: View {
                             )
                     }
 
-                    flagToggle("multiClinic=true", isOn: $flags.multiClinicEnabled)
+                    flagToggle("multiClinic=true", isOn: Binding(
+                        get: { flags.multiClinicEnabled },
+                        set: { enabled in
+                            flags.multiClinicEnabled = enabled
+                            if !enabled { focusedField = nil }
+                        }
+                    ))
                     if flags.multiClinicEnabled {
                         TextField("masterClinic (profile / master clinic id)", text: $flags.masterClinic)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+                            .focused($focusedField, equals: .masterClinic)
                             .padding(12)
                             .background(Color.white)
                             .overlay(
@@ -103,6 +122,12 @@ struct HomeView: View {
                     }
                 }
                 .padding(.bottom, 16)
+                .onChange(of: flags.protocolNameEnabled) { _, enabled in
+                    if !enabled { focusedField = nil }
+                }
+                .onChange(of: flags.multiClinicEnabled) { _, enabled in
+                    if !enabled { focusedField = nil }
+                }
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text("WebView options")

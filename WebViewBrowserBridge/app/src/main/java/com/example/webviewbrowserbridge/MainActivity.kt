@@ -1,9 +1,11 @@
 package com.example.webviewbrowserbridge
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -118,7 +120,21 @@ class MainActivity : AppCompatActivity() {
         checkMultiClinic.isChecked = savedFlags.multiClinicEnabled
         inputMasterClinic.setText(savedFlags.masterClinic)
 
+        fun hideKeyboardAndClearFocus(target: View) {
+            target.clearFocus()
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(target.windowToken, 0)
+            // Drop focus from any remaining field so IME doesn't stay open over a GONE view.
+            findViewById<View>(R.id.root).requestFocus()
+        }
+
         fun syncOptionalInputs() {
+            if (!checkProtocolName.isChecked && inputProtocolName.hasFocus()) {
+                hideKeyboardAndClearFocus(inputProtocolName)
+            }
+            if (!checkMultiClinic.isChecked && inputMasterClinic.hasFocus()) {
+                hideKeyboardAndClearFocus(inputMasterClinic)
+            }
             layoutProtocolName.visibility =
                 if (checkProtocolName.isChecked) View.VISIBLE else View.GONE
             layoutMasterClinic.visibility =
@@ -140,11 +156,13 @@ class MainActivity : AppCompatActivity() {
         val persistFlags = { prefs.saveVisitDoctorFlags(currentFlags()) }
         checkDependent.setOnCheckedChangeListener { _, _ -> persistFlags() }
         checkIgnoreLocation.setOnCheckedChangeListener { _, _ -> persistFlags() }
-        checkProtocolName.setOnCheckedChangeListener { _, _ ->
+        checkProtocolName.setOnCheckedChangeListener { _, checked ->
+            if (!checked) hideKeyboardAndClearFocus(inputProtocolName)
             syncOptionalInputs()
             persistFlags()
         }
-        checkMultiClinic.setOnCheckedChangeListener { _, _ ->
+        checkMultiClinic.setOnCheckedChangeListener { _, checked ->
+            if (!checked) hideKeyboardAndClearFocus(inputMasterClinic)
             syncOptionalInputs()
             persistFlags()
         }
@@ -199,13 +217,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun applySystemBarInsets() {
         val root = findViewById<View>(R.id.root)
+        // Capture once — do not add bars onto current padding (keyboard focus re-dispatches insets).
+        val baseLeft = root.paddingLeft
+        val baseTop = root.paddingTop
+        val baseRight = root.paddingRight
+        val baseBottom = root.paddingBottom
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(
-                view.paddingLeft + bars.left,
-                view.paddingTop + bars.top,
-                view.paddingRight + bars.right,
-                view.paddingBottom + bars.bottom
+                baseLeft + bars.left,
+                baseTop + bars.top,
+                baseRight + bars.right,
+                baseBottom + bars.bottom
             )
             insets
         }
