@@ -386,9 +386,11 @@ window.onNativeLocation(JSON.stringify({ ... }))
 
 ---
 
-### Type `1` — Waiting room (`WAITING_ROOM`)
+### Type `1` — Waiting room / in-app doc (`WAITING_ROOM`)
 
-Used after provider notify when `forWR=true`. Opens the RPM connect URL (may include `showCQ=true`).
+Used after provider notify when `forWR=true`, **and** for teleconsult document links (e-MC, memo, referral, invoice) opened as a stacked native screen.
+
+**Waiting room / external browser:**
 
 ```json
 {
@@ -401,11 +403,27 @@ Used after provider notify when `forWR=true`. Opens the RPM connect URL (may inc
 }
 ```
 
+**Stacked in-app document (teleconsult history):**
+
+```json
+{
+  "type": 1,
+  "data": {
+    "url": "https://…/document.pdf",
+    "success": true,
+    "title": "e-MC",
+    "openInApp": true
+  }
+}
+```
+
 | Field | Description |
 |-------|-------------|
-| `url` | Full waiting-room connect URL |
+| `url` | Full waiting-room connect URL or document URL |
 | `success` | `false` → error toast only |
 | `openInBrowser` | `true` → system browser, then close WebView → home. `false` → same WebView |
+| `openInApp` | `true` → push a **stacked** WebView with toolbar (back + title + share). Parent WebView stays open. Takes priority over `openInBrowser`. |
+| `title` | Toolbar title when `openInApp` is true (e.g. `e-MC`, `Memo`) |
 
 Also accepts `tel:` / `mailto:` / `sms:` (system app; WebView usually stays open).
 
@@ -622,6 +640,7 @@ function sendToNative(type, data) {
 
 sendToNative(2, { close: true });
 sendToNative(1, { url: "https://example.com", success: true, openInBrowser: true });
+sendToNative(1, { url: "https://example.com/doc.pdf", success: true, title: "e-MC", openInApp: true });
 sendToNative(4, { accept: "image/*", multiple: false });
 sendToNative(5, { accept: "video/*", source: "camera-or-library", multiple: false });
 sendToNative(6, { accept: "*/*", source: "files", multiple: false });

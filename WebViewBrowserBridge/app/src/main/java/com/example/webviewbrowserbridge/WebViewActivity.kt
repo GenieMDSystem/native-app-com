@@ -23,7 +23,9 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.PickVisualMediaRequest
@@ -45,7 +47,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Full-screen WebView (no top bar) with [BrowserBridge] injected as NativeApp.
+ * Full-screen WebView with [BrowserBridge] injected as NativeApp.
+ * When launched with [EXTRA_OPEN_IN_APP], shows a titled stacked header (back + share).
  */
 class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
 
@@ -53,6 +56,8 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
         private const val TAG = "WebViewBridge"
         private const val EXTRA_URL = "extra_url"
         private const val EXTRA_SHOW_CLOSE = "extra_show_close"
+        private const val EXTRA_OPEN_IN_APP = "extra_open_in_app"
+        private const val EXTRA_TITLE = "extra_title"
         private const val MAX_PASS_THROUGH_BYTES = 1_500_000
         private const val MAX_BRIDGE_FILE_BYTES = 20_000_000
         private val PASS_THROUGH_MIMES = setOf(
@@ -65,11 +70,15 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
         fun createIntent(
             context: Context,
             url: String,
-            showCloseButton: Boolean = false
+            showCloseButton: Boolean = false,
+            openInApp: Boolean = false,
+            title: String = "",
         ): Intent {
             return Intent(context, WebViewActivity::class.java).apply {
                 putExtra(EXTRA_URL, url)
                 putExtra(EXTRA_SHOW_CLOSE, showCloseButton)
+                putExtra(EXTRA_OPEN_IN_APP, openInApp)
+                putExtra(EXTRA_TITLE, title)
             }
         }
     }
@@ -77,12 +86,18 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
     private lateinit var webView: WebView
     private lateinit var progressBar: ProgressBar
     private lateinit var btnCloseWebView: ImageButton
+    private lateinit var docHeader: LinearLayout
+    private lateinit var txtDocTitle: TextView
+    private lateinit var btnDocBack: ImageButton
+    private lateinit var btnDocShare: ImageButton
     private lateinit var permissionHelper: WebViewPermissionHelper
     private lateinit var fileChooserHelper: WebViewFileChooserHelper
     private lateinit var locationHelper: NativeLocationHelper
     private var cameraPhotoUri: Uri? = null
     private var pickerCancelledDelivered = false
     private var pendingPickerCallback = NativePickerCallback.IMAGE
+    private var openInAppMode = false
+    private var documentTitle = ""
 
     private var pickerAllowsMultiple = false
 
@@ -164,19 +179,37 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
 
         val startUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
         val showClose = intent.getBooleanExtra(EXTRA_SHOW_CLOSE, false)
+        openInAppMode = intent.getBooleanExtra(EXTRA_OPEN_IN_APP, false)
+        documentTitle = intent.getStringExtra(EXTRA_TITLE).orEmpty()
 
         webView = findViewById(R.id.webView)
         progressBar = findViewById(R.id.progressBar)
         btnCloseWebView = findViewById(R.id.btnCloseWebView)
+        docHeader = findViewById(R.id.docHeader)
+        txtDocTitle = findViewById(R.id.txtDocTitle)
+        btnDocBack = findViewById(R.id.btnDocBack)
+        btnDocShare = findViewById(R.id.btnDocShare)
 
-        if (showClose) {
-            btnCloseWebView.visibility = View.VISIBLE
-            btnCloseWebView.setOnClickListener {
-                Log.d(TAG, "Close button tapped — returning home")
+        if (openInAppMode) {
+            docHeader.visibility = View.VISIBLE
+            btnCloseWebView.visibility = View.GONE
+            txtDocTitle.text = documentTitle.ifBlank { getString(R.string.app_name) }
+            btnDocBack.setOnClickListener {
+                Log.d(TAG, "Doc back tapped — finishing stacked WebView")
                 finish()
             }
+            btnDocShare.setOnClickListener { shareCurrentDocument() }
         } else {
-            btnCloseWebView.visibility = View.GONE
+            docHeader.visibility = View.GONE
+            if (showClose) {
+                btnCloseWebView.visibility = View.VISIBLE
+                btnCloseWebView.setOnClickListener {
+                    Log.d(TAG, "Close button tapped — returning home")
+                    finish()
+                }
+            } else {
+                btnCloseWebView.visibility = View.GONE
+            }
         }
 
         applySystemBarInsets()
@@ -188,7 +221,10 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
         // Ask once when WebView opens so camera/mic/location work without extra taps
         permissionHelper.requestCommonPermissionsIfNeeded()
 
-        Log.d(TAG, "WebViewActivity loading: $startUrl showClose=$showClose")
+        Log.d(
+            TAG,
+            "WebViewActivity loading: $startUrl showClose=$showClose openInApp=$openInAppMode title=$documentTitle"
+        )
         webView.loadUrl(startUrl)
     }
 
@@ -200,6 +236,39 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
     override fun finishWithResult() {
         Log.d(TAG, "Bridge closed WebView — returning to main screen")
         finish()
+    }
+
+    override fun openStackedInApp(url: String, title: String) {
+        Log.d(TAG, "Opening stacked in-app WebView title=$title url=$url")
+        startActivity(
+            createIntent(
+                context = this,
+                url = url,
+                showCloseButton = false,
+                openInApp = true,
+                title = title,
+            )
+        )
+    }
+
+    private fun shareCurrentDocument() {
+        val url = webView.url?.takeIf { it.isNotBlank() }
+            ?: intent.getStringExtra(EXTRA_URL).orEmpty()
+        if (url.isBlank()) {
+            Toast.makeText(this, R.string.webview_share_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, documentTitle.ifBlank { getString(R.string.app_name) })
+                putExtra(Intent.EXTRA_TEXT, url)
+            }
+            startActivity(Intent.createChooser(share, getString(R.string.webview_share)))
+        } catch (e: Exception) {
+            Log.d(TAG, "Share failed for $url", e)
+            Toast.makeText(this, R.string.webview_share_failed, Toast.LENGTH_SHORT).show()
+        }
     }
 
     override fun openNativeImagePicker(multiple: Boolean) {
@@ -506,10 +575,10 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            // Keep the close button clear of the status bar
+            // Keep the close button clear of the status bar (non–openInApp mode).
             val params = btnCloseWebView.layoutParams as? android.widget.FrameLayout.LayoutParams
-            if (params != null) {
-                params.topMargin = bars.top + (12 * resources.displayMetrics.density).toInt()
+            if (params != null && !openInAppMode) {
+                params.topMargin = (12 * resources.displayMetrics.density).toInt()
                 btnCloseWebView.layoutParams = params
             }
             insets

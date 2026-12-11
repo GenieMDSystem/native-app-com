@@ -11,8 +11,9 @@ import android.webkit.JavascriptInterface
 import android.widget.Toast
 import org.json.JSONObject
 
-// Callback types from JavaScript -> native. Must match PTX bridge-action.constant.ts.
+// Callback types from JavaScript -> native. Must match RMX/PTX bridge-action.constant.ts.
 // type 1 WAITING_ROOM: { type: 1, data: { url, success, openInBrowser } }
+//   or stacked in-app doc: { url, success, title, openInApp: true }
 // type 2 SCHEDULE / CLOSE: { type: 2, data: { success: true } } or { close: true }
 // type 3 OPEN_SCHEDULE_LINK: { type: 3, data: { url, success, openInBrowser } }
 // type 4 OPEN_NATIVE_IMAGE_PICKER: { type: 4, data: { accept, source, multiple } }
@@ -44,6 +45,10 @@ data class UrlBridgeData(
     val success: Boolean,
     val openInBrowser: Boolean,
     val target: String = "_blank",
+    /** Stacked native doc viewer (teleconsult e-MC / memo / …). Takes priority over openInBrowser. */
+    val openInApp: Boolean = false,
+    /** Toolbar title when [openInApp] is true (e.g. "e-MC"). */
+    val title: String = "",
 )
 
 data class ScheduleBridgeData(
@@ -62,6 +67,8 @@ data class NativeLocationRequest(
 interface BridgeCallbackHost {
     fun loadUrlInWebView(url: String)
     fun finishWithResult()
+    /** Push a stacked in-app WebView with a titled header (back + share). */
+    fun openStackedInApp(url: String, title: String)
     fun openNativeImagePicker(multiple: Boolean)
     fun openNativeVideoPicker()
     fun openNativeFilePicker()
@@ -178,17 +185,21 @@ class BrowserBridge(
             return
         }
 
-        val openInBrowser = payload.openInBrowser || payload.target != "_self"
-
         mainHandler.post {
-            if (openInBrowser) {
-                openInBrowser(payload.url)
-                if (closeAfterBrowser) {
-                    Log.d(TAG, "$action opened browser — navigating back to main screen")
-                    host.finishWithResult()
+            when {
+                payload.openInApp -> {
+                    // Stacked in-app doc viewer — keep the current WebView open underneath.
+                    Log.d(TAG, "$action openInApp title=${payload.title}")
+                    host.openStackedInApp(payload.url, payload.title)
                 }
-            } else {
-                host.loadUrlInWebView(payload.url)
+                payload.openInBrowser || payload.target != "_self" -> {
+                    openInBrowser(payload.url)
+                    if (closeAfterBrowser) {
+                        Log.d(TAG, "$action opened browser — navigating back to main screen")
+                        host.finishWithResult()
+                    }
+                }
+                else -> host.loadUrlInWebView(payload.url)
             }
         }
     }
@@ -220,22 +231,28 @@ class BrowserBridge(
         }
         Log.i(TAG, "========== $label ==========")
         Log.i(TAG, "url=${payload.url}")
-        Log.i(TAG, "success=${payload.success} openInBrowser=${payload.openInBrowser} target=${payload.target}")
+        Log.i(
+            TAG,
+            "success=${payload.success} openInBrowser=${payload.openInBrowser} openInApp=${payload.openInApp} title=${payload.title} target=${payload.target}"
+        )
         Log.i(TAG, "==========================================")
     }
 
     private fun parseUrlData(data: JSONObject): UrlBridgeData {
         val target = data.optString("target", "_blank").ifBlank { "_blank" }
-        val openInBrowser = if (data.has("openInBrowser")) {
-            data.optBoolean("openInBrowser", false)
-        } else {
-            target != "_self"
+        val openInApp = data.optBoolean("openInApp", false)
+        val openInBrowser = when {
+            openInApp -> false
+            data.has("openInBrowser") -> data.optBoolean("openInBrowser", false)
+            else -> target != "_self"
         }
         return UrlBridgeData(
             url = data.optString("url", ""),
             success = data.optBoolean("success", false),
             openInBrowser = openInBrowser,
             target = target,
+            openInApp = openInApp,
+            title = data.optString("title", "").trim(),
         )
     }
 
