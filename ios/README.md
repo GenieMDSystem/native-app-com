@@ -17,19 +17,14 @@ Flow: Splash → Setup → Login → Home → WebView.
 
 Login has username/password **or** a **User ID** field. User ID calls `GET /ivisit.ComV5.00/resources/Profile/{userID}` (same Profile API as after ValidateLogin) and then opens Home.
 
-### Setup folders
+### Setup
 
 | Field | Required | Default |
 |-------|----------|---------|
 | Subdomain | yes | `mhc` |
-| **Folder 1** | yes | `apps1` |
-| **Folder 2** | optional | `apps2` (clear to disable) |
+| Folder | yes | `apps2` |
 
-If **both** Folder 1 and Folder 2 are saved, Home shows a switch:
-
-`apps1` ⇄ `apps2`
-
-Same pattern as **Live ⇄ Local**. WebView URLs use the selected folder.
+WebView URLs use this single folder path: `https://{subdomain}.geniemd.net/{folder}/...`.
 
 DEBUG: **Live ⇄ Local** toggle. Release always uses live hosts.  
 **Legacy WebView** toggle reproduces the photo-picker hang vs current `BridgeWebView`.

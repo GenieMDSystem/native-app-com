@@ -25,21 +25,6 @@ struct HomeView: View {
                     .multilineTextAlignment(.center)
                     .padding(.bottom, 16)
 
-                if let config = appState.config, config.hasFolder2 {
-                    HStack(spacing: 12) {
-                        Text(config.folder)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(appState.useFolder2 ? AppTheme.subtitle : AppTheme.title)
-                        Toggle("Folder switch", isOn: $appState.useFolder2)
-                            .labelsHidden()
-                            .tint(AppTheme.primary)
-                        Text(config.folder2 ?? "")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(appState.useFolder2 ? AppTheme.title : AppTheme.subtitle)
-                    }
-                    .padding(.bottom, 16)
-                }
-
                 if AppDestinations.isLocalHostEnabled {
                     HStack(spacing: 12) {
                         Text("Live")

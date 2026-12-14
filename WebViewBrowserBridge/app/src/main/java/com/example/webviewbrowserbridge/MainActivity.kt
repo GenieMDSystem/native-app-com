@@ -9,7 +9,6 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import com.example.webviewbrowserbridge.data.AppConfig
 import com.example.webviewbrowserbridge.data.AppPreferences
 import com.google.android.material.switchmaterial.SwitchMaterial
 
@@ -51,38 +50,16 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.home_welcome, profile.displayName)
 
         val txtDomainInfo = findViewById<TextView>(R.id.txtDomainInfo)
-        val folderModeRow = findViewById<View>(R.id.folderModeRow)
-        val switchFolder = findViewById<SwitchMaterial>(R.id.switchFolder)
-        val txtFolder1Label = findViewById<TextView>(R.id.txtFolder1Label)
-        val txtFolder2Label = findViewById<TextView>(R.id.txtFolder2Label)
         val localModeRow = findViewById<View>(R.id.localModeRow)
         val switchLocal = findViewById<SwitchMaterial>(R.id.switchLocal)
         val localEnabled = AppDestinations.isLocalHostEnabled
-
-        fun activeConfig(): AppConfig =
-            config.withActiveFolder(switchFolder.isChecked && config.hasFolder2)
 
         fun refreshHostLabel() {
             txtDomainInfo.text = if (localEnabled && switchLocal.isChecked) {
                 getString(R.string.home_local_info)
             } else {
-                activeConfig().environmentUrl
+                config.environmentUrl
             }
-        }
-
-        if (config.hasFolder2) {
-            folderModeRow.visibility = View.VISIBLE
-            txtFolder1Label.text = config.folder
-            txtFolder2Label.text = config.folder2
-            switchFolder.isChecked = prefs.isUsingFolder2()
-            switchFolder.setOnCheckedChangeListener { _, checked ->
-                prefs.setUsingFolder2(checked)
-                refreshHostLabel()
-            }
-        } else {
-            folderModeRow.visibility = View.GONE
-            switchFolder.isChecked = false
-            prefs.setUsingFolder2(false)
         }
 
         if (localEnabled) {
@@ -101,7 +78,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnVisitDoctor).setOnClickListener {
             val url = AppDestinations.visitDoctorUrl(
-                activeConfig(),
+                config,
                 profile,
                 switchLocal.isChecked
             )
@@ -111,7 +88,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnScheduleVisit).setOnClickListener {
             val url = AppDestinations.scheduleVisitUrl(
-                activeConfig(),
+                config,
                 profile,
                 switchLocal.isChecked
             )
@@ -121,7 +98,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnSchedulesList).setOnClickListener {
             val url = AppDestinations.schedulesListUrl(
-                activeConfig(),
+                config,
                 profile,
                 switchLocal.isChecked
             )
@@ -131,7 +108,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnManageProfiles).setOnClickListener {
             val url = AppDestinations.manageProfilesUrl(
-                activeConfig(),
+                config,
                 profile,
                 switchLocal.isChecked
             )
@@ -141,7 +118,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnTeleconsultHistory).setOnClickListener {
             val url = AppDestinations.teleconsultationHistoryUrl(
-                activeConfig(),
+                config,
                 profile,
                 switchLocal.isChecked
             )
