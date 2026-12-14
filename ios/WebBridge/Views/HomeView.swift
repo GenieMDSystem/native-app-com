@@ -2,6 +2,8 @@ import SwiftUI
 
 struct HomeView: View {
     @Bindable var appState: AppState
+    @State private var folder = ""
+    @FocusState private var folderFocused: Bool
 
     var body: some View {
         ScrollView {
@@ -24,6 +26,26 @@ struct HomeView: View {
                     .foregroundStyle(AppTheme.subtitle)
                     .multilineTextAlignment(.center)
                     .padding(.bottom, 16)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Folder")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(AppTheme.subtitle)
+                    TextField("apps2", text: $folder)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($folderFocused)
+                        .padding(12)
+                        .background(Color(.secondarySystemBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    Text("Used in WebView URLs, e.g. apps2")
+                        .font(.system(size: 12))
+                        .foregroundStyle(AppTheme.subtitle)
+                }
+                .padding(.bottom, 16)
+                .onChange(of: folderFocused) { _, focused in
+                    if !focused { persistFolder() }
+                }
 
                 if AppDestinations.isLocalHostEnabled {
                     HStack(spacing: 12) {
@@ -114,6 +136,7 @@ struct HomeView: View {
                 .padding(.bottom, 24)
 
                 Button {
+                    persistFolder()
                     appState.logout()
                 } label: {
                     Text("Logout")
@@ -127,6 +150,12 @@ struct HomeView: View {
             .padding(24)
         }
         .background(AppTheme.background.ignoresSafeArea())
+        .onAppear {
+            folder = appState.activeConfig?.folder ?? AppDefaults.folder
+        }
+        .onTapGesture {
+            folderFocused = false
+        }
     }
 
     private var hostLabel: String {
@@ -140,7 +169,20 @@ struct HomeView: View {
         case visitDoctor, scheduleVisit, schedulesList, manageProfiles, teleconsultHistory
     }
 
+    @discardableResult
+    private func persistFolder() -> Bool {
+        let trimmed = folder.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            folder = appState.activeConfig?.folder ?? AppDefaults.folder
+            appState.showToast("Folder is required")
+            return false
+        }
+        return appState.updateFolder(trimmed)
+    }
+
     private func open(_ destination: Destination) {
+        folderFocused = false
+        guard persistFolder() else { return }
         guard let config = appState.activeConfig, let profile = appState.session?.profile else { return }
         let url: String
         let showClose: Bool

@@ -81,6 +81,17 @@ final class AppState {
         route = .login
     }
 
+    /// Update folder from Home without leaving the screen.
+    @discardableResult
+    func updateFolder(_ folder: String) -> Bool {
+        let trimmed = folder.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let current = config else { return false }
+        if trimmed == current.folder { return true }
+        prefs.saveConfig(subdomain: current.subdomain, folder: trimmed)
+        config = prefs.getConfig()
+        return true
+    }
+
     /// Saved environment used for WebView URLs.
     var activeConfig: AppConfig? { config }
 
