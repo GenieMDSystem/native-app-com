@@ -1,4 +1,4 @@
-# Native events (types 1–8)
+# Native events (types 1–9)
 
 Shared by Android and iOS on `v2-splash-login-page` and `visit-doctor-optional-params`.
 
@@ -34,6 +34,7 @@ Must match PTX `bridge-action.constant.ts`.
 | 6 | `OPEN_NATIVE_FILE_PICKER` | Document picker | `window.onNativeFilePicked` |
 | 7 | `OPEN_EXTERNAL_LINK` | Open http(s) or `tel:` / `mailto:` / `sms:` | — (WebView stays open) |
 | 8 | `GET_NATIVE_LOCATION` | Current GPS | `window.onNativeLocation` |
+| 9 | `OPEN_NATIVE_PDF` | Base64 PDF → stacked in-app viewer (RMX CAS e-MC / receipt) | — (WebView stays open) |
 
 Types **4 / 5 / 6** are separate. Never answer video or documents on `onNativeImagePicked`.
 
@@ -273,6 +274,42 @@ Failed: `{ "success": false, "code": 1 }` (`1` denied, `2` unavailable, `3` time
 
 ---
 
+## Type `9` — Open a base64 PDF (`OPEN_NATIVE_PDF`)
+
+Used by RMX Teleconsult History for **Parkway CAS** e-MC and receipt. The CAS API returns the PDF as base64, not a URL, and a WebView cannot render PDFs or `blob:` / `data:` PDF URLs, so the page hands the bytes to native.
+
+```json
+{
+  "type": 9,
+  "data": {
+    "fileName": "mc-894.pdf",
+    "contentType": "application/pdf",
+    "pdfBase64": "JVBERi0xLjcg…",
+    "title": "e-MC"
+  }
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `pdfBase64` | Raw base64, no `data:` prefix. Required. |
+| `contentType` | Must contain `pdf`. |
+| `fileName` | Used for the cache file name (sanitized, `.pdf` forced). |
+| `title` | Toolbar title (e.g. `e-MC`, `Receipt`). |
+
+Native decodes it, checks it starts with `%PDF`, writes it to app cache, then shows it in the **same stacked in-app viewer as type 1 + `openInApp`** (back, `title`, share the **file**). The WebView underneath stays open. No native → web callback.
+
+| | Android | iOS |
+|--|---------|-----|
+| Cache file | `cacheDir/docs/cas-<ms>-<name>.pdf` | `tmp/cas-docs/cas-<ms>-<name>.pdf` |
+| Viewer | `openStackedInApp("file://…", title)` → `PdfRenderer` | `openStackedInApp(url: "file://…", title:)` → same `WebViewScreen` |
+| Cleanup | `cas-*` files older than 1 h deleted on the next call | same |
+| Limit | 25 MB decoded | 25 MB decoded |
+
+Do **not** log the full payload (patient document). Both hosts log only the first 300 characters.
+
+---
+
 ## Example helper
 
 ```javascript
@@ -294,4 +331,5 @@ sendToNative(5, { accept: "video/*", source: "camera-or-library", multiple: fals
 sendToNative(6, { accept: "*/*", source: "files", multiple: false });
 sendToNative(7, { url: "tel:911", success: true });
 sendToNative(8, { enableHighAccuracy: false, timeout: 30000 });
+sendToNative(9, { fileName: "mc-894.pdf", contentType: "application/pdf", pdfBase64: "JVBERi0…", title: "e-MC" });
 ```

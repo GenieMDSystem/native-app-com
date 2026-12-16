@@ -8,6 +8,7 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -34,10 +35,10 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         prefs = AppPreferences(this)
-        val config = prefs.getConfig()
+        val initialConfig = prefs.getConfig()
         val session = prefs.getSession()
 
-        if (config == null) {
+        if (initialConfig == null) {
             startActivity(Intent(this, SetupActivity::class.java))
             finish()
             return
@@ -52,43 +53,47 @@ class MainActivity : AppCompatActivity() {
         applySystemBarInsets()
 
         val profile = session.profile
+        var config: AppConfig = initialConfig
 
         findViewById<TextView>(R.id.txtWelcome).text =
             getString(R.string.home_welcome, profile.displayName)
 
         val txtDomainInfo = findViewById<TextView>(R.id.txtDomainInfo)
-        val folderModeRow = findViewById<View>(R.id.folderModeRow)
-        val switchFolder = findViewById<SwitchMaterial>(R.id.switchFolder)
-        val txtFolder1Label = findViewById<TextView>(R.id.txtFolder1Label)
-        val txtFolder2Label = findViewById<TextView>(R.id.txtFolder2Label)
+        val inputFolder = findViewById<TextInputEditText>(R.id.inputFolder)
         val localModeRow = findViewById<View>(R.id.localModeRow)
         val switchLocal = findViewById<SwitchMaterial>(R.id.switchLocal)
         val localEnabled = AppDestinations.isLocalHostEnabled
 
-        fun activeConfig(): AppConfig =
-            config.withActiveFolder(switchFolder.isChecked && config.hasFolder2)
+        inputFolder.setText(config.folder)
 
         fun refreshHostLabel() {
             txtDomainInfo.text = if (localEnabled && switchLocal.isChecked) {
                 getString(R.string.home_local_info)
             } else {
-                activeConfig().environmentUrl
+                config.environmentUrl
             }
         }
 
-        if (config.hasFolder2) {
-            folderModeRow.visibility = View.VISIBLE
-            txtFolder1Label.text = config.folder
-            txtFolder2Label.text = config.folder2
-            switchFolder.isChecked = prefs.isUsingFolder2()
-            switchFolder.setOnCheckedChangeListener { _, checked ->
-                prefs.setUsingFolder2(checked)
-                refreshHostLabel()
+        fun currentFolder(): String =
+            inputFolder.text?.toString()?.trim().orEmpty()
+
+        fun persistFolder(): Boolean {
+            val folder = currentFolder()
+            if (folder.isBlank()) {
+                Toast.makeText(this, R.string.home_folder_required, Toast.LENGTH_SHORT).show()
+                inputFolder.setText(config.folder)
+                return false
             }
-        } else {
-            folderModeRow.visibility = View.GONE
-            switchFolder.isChecked = false
-            prefs.setUsingFolder2(false)
+            if (folder == config.folder) return true
+            prefs.saveConfig(subdomain = config.subdomain, folder = folder)
+            config = prefs.getConfig() ?: config.copy(folder = folder)
+            refreshHostLabel()
+            Log.d(TAG, "Home folder updated: ${config.folder}")
+            return true
+        }
+
+        inputFolder.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) persistFolder()
         }
 
         if (localEnabled) {
@@ -182,12 +187,13 @@ class MainActivity : AppCompatActivity() {
         refreshHostLabel()
 
         findViewById<Button>(R.id.btnVisitDoctor).setOnClickListener {
+            if (!persistFolder()) return@setOnClickListener
             val flags = currentFlags()
             prefs.saveVisitDoctorFlags(flags)
             val shrinkViewport = checkShrinkViewport.isChecked
             prefs.setShrinkViewportOnKeyboard(shrinkViewport)
             val url = AppDestinations.visitDoctorUrl(
-                activeConfig(),
+                config,
                 profile,
                 switchLocal.isChecked,
                 flags
@@ -197,6 +203,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnLogout).setOnClickListener {
+            persistFolder()
             prefs.clearSession()
             startActivity(
                 Intent(this, LoginActivity::class.java).apply {

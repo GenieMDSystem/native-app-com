@@ -3,6 +3,8 @@ import SwiftUI
 struct HomeView: View {
     @Bindable var appState: AppState
     @State private var flags = VisitDoctorFlags()
+    @State private var folder = ""
+    @FocusState private var folderFocused: Bool
     @FocusState private var focusedField: OptionalField?
 
     private enum OptionalField {
@@ -31,19 +33,24 @@ struct HomeView: View {
                     .multilineTextAlignment(.center)
                     .padding(.bottom, 16)
 
-                if let config = appState.config, config.hasFolder2 {
-                    HStack(spacing: 12) {
-                        Text(config.folder)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(appState.useFolder2 ? AppTheme.subtitle : AppTheme.title)
-                        Toggle("Folder switch", isOn: $appState.useFolder2)
-                            .labelsHidden()
-                            .tint(AppTheme.primary)
-                        Text(config.folder2 ?? "")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(appState.useFolder2 ? AppTheme.title : AppTheme.subtitle)
-                    }
-                    .padding(.bottom, 16)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Folder")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(AppTheme.subtitle)
+                    TextField("apps2", text: $folder)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($folderFocused)
+                        .padding(12)
+                        .background(Color(.secondarySystemBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    Text("Used in WebView URLs, e.g. apps2")
+                        .font(.system(size: 12))
+                        .foregroundStyle(AppTheme.subtitle)
+                }
+                .padding(.bottom, 16)
+                .onChange(of: folderFocused) { _, focused in
+                    if !focused { persistFolder() }
                 }
 
                 if AppDestinations.isLocalHostEnabled {
@@ -150,6 +157,7 @@ struct HomeView: View {
                 .padding(.bottom, 24)
 
                 Button {
+                    persistFolder()
                     appState.logout()
                 } label: {
                     Text("Logout")
@@ -165,6 +173,7 @@ struct HomeView: View {
         .background(AppTheme.background.ignoresSafeArea())
         .onAppear {
             flags = AppPreferences.shared.visitDoctorFlags
+            folder = appState.activeConfig?.folder ?? AppDefaults.folder
         }
         .onChange(of: flags) { _, newFlags in
             AppPreferences.shared.visitDoctorFlags = newFlags
@@ -179,6 +188,8 @@ struct HomeView: View {
     }
 
     private func openVisitDoctor() {
+        folderFocused = false
+        guard persistFolder() else { return }
         guard let config = appState.activeConfig, let profile = appState.session?.profile else { return }
         AppPreferences.shared.visitDoctorFlags = flags
         let url = AppDestinations.visitDoctorUrl(
@@ -196,5 +207,17 @@ struct HomeView: View {
             .font(.system(size: 15))
             .foregroundStyle(AppTheme.title)
             .tint(AppTheme.primary)
+    }
+
+    @discardableResult
+    private func persistFolder() -> Bool {
+        let trimmed = folder.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            folder = appState.activeConfig?.folder ?? AppDefaults.folder
+            appState.showToast("Folder is required")
+            return false
+        }
+        return appState.updateFolder(trimmed)
+    }
     }
 }

@@ -6,10 +6,12 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import android.util.Log
 import android.webkit.JavascriptInterface
 import android.widget.Toast
 import org.json.JSONObject
+import java.io.File
 
 // Callback types from JavaScript -> native. Must match RMX/PTX bridge-action.constant.ts.
 // type 1 WAITING_ROOM: { type: 1, data: { url, success, openInBrowser } }
@@ -26,6 +28,8 @@ import org.json.JSONObject
 //   url may be http(s) (browser/WebView) or tel:/mailto:/sms: (system dialer/mail/sms).
 // type 8 GET_NATIVE_LOCATION: { type: 8, data: { enableHighAccuracy, timeout } }
 //   Native answers with window.onNativeLocation(json).
+// type 9 OPEN_NATIVE_PDF: { type: 9, data: { fileName, contentType, pdfBase64, title } }
+//   Decodes base64 to a cache file and shows it in the stacked in-app viewer (RMX CAS e-MC / receipt).
 enum class BridgeAction(val type: Int) {
     WAITING_ROOM(1),
     SCHEDULE(2),
@@ -34,7 +38,8 @@ enum class BridgeAction(val type: Int) {
     OPEN_NATIVE_VIDEO_PICKER(5),
     OPEN_NATIVE_FILE_PICKER(6),
     OPEN_EXTERNAL_LINK(7),
-    GET_NATIVE_LOCATION(8);
+    GET_NATIVE_LOCATION(8),
+    OPEN_NATIVE_PDF(9);
 
     companion object {
         fun from(type: Int): BridgeAction? = entries.find { it.type == type }
@@ -90,13 +95,18 @@ class BrowserBridge(
         const val INTERFACE_NAME = "NativeApp"
         private const val TAG = "WebViewBridge"
         private const val DEFAULT_LOCATION_TIMEOUT_MS = 30_000L
+        /** Type 9 carries a whole PDF; never log it (size + patient data). */
+        private const val MAX_LOG_CHARS = 300
+        private const val MAX_PDF_BYTES = 25 * 1024 * 1024
+        private const val CAS_DOC_PREFIX = "cas-"
+        private const val CAS_DOC_MAX_AGE_MS = 60 * 60 * 1000L
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
     @JavascriptInterface
     fun callback(json: String) {
-        Log.d(TAG, "Native callback received: $json")
+        Log.d(TAG, "Native callback received: ${json.take(MAX_LOG_CHARS)}${if (json.length > MAX_LOG_CHARS) "… (${json.length} chars)" else ""}")
         try {
             val root = JSONObject(json)
             val type = root.getInt("type")
@@ -155,6 +165,7 @@ class BrowserBridge(
                         host.getNativeLocation(request.enableHighAccuracy, request.timeoutMs)
                     }
                 }
+                BridgeAction.OPEN_NATIVE_PDF -> handleNativePdf(data)
             }
         } catch (e: Exception) {
             Log.d(TAG, "Error: invalid callback JSON: $json", e)
@@ -209,6 +220,60 @@ class BrowserBridge(
                 else -> host.loadUrlInWebView(payload.url)
             }
         }
+    }
+
+    /**
+     * Type 9: base64 PDF -> cache file -> stacked in-app viewer (same one type 1 + openInApp uses).
+     * The viewer renders `file:` PDFs from `cacheDir/docs` and shares the local file.
+     */
+    private fun handleNativePdf(data: JSONObject) {
+        val base64 = data.optString("pdfBase64", "")
+        val contentType = data.optString("contentType", "application/pdf")
+        val title = data.optString("title", "").trim()
+        val fileName = data.optString("fileName", "document.pdf")
+        Log.d(TAG, "OPEN_NATIVE_PDF fileName=$fileName contentType=$contentType title=$title base64Chars=${base64.length}")
+
+        if (base64.isBlank() || !contentType.contains("pdf", ignoreCase = true)) {
+            Log.d(TAG, "Error: OPEN_NATIVE_PDF missing pdfBase64 or not a PDF")
+            toast("Invalid document")
+            return
+        }
+
+        Thread {
+            try {
+                val bytes = Base64.decode(base64, Base64.DEFAULT)
+                if (bytes.isEmpty() || bytes.size > MAX_PDF_BYTES || !looksLikePdf(bytes)) {
+                    throw IllegalArgumentException("Not a valid PDF (${bytes.size} bytes)")
+                }
+                val docsDir = File(context.cacheDir, "docs").apply { mkdirs() }
+                pruneOldCasDocs(docsDir)
+                val safeName = fileName
+                    .substringBeforeLast('.')
+                    .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    .ifBlank { "document" }
+                    .take(40)
+                val file = File(docsDir, "$CAS_DOC_PREFIX${System.currentTimeMillis()}-$safeName.pdf")
+                file.writeBytes(bytes)
+                mainHandler.post { host.openStackedInApp(Uri.fromFile(file).toString(), title) }
+            } catch (e: Exception) {
+                Log.d(TAG, "Error: OPEN_NATIVE_PDF failed", e)
+                toast("Unable to open document")
+            }
+        }.start()
+    }
+
+    private fun looksLikePdf(bytes: ByteArray): Boolean =
+        bytes.size > 4 &&
+            bytes[0] == '%'.code.toByte() &&
+            bytes[1] == 'P'.code.toByte() &&
+            bytes[2] == 'D'.code.toByte() &&
+            bytes[3] == 'F'.code.toByte()
+
+    /** Keep the cache small. Skips recent files so an open viewer / share still works. */
+    private fun pruneOldCasDocs(docsDir: File) {
+        val cutoff = System.currentTimeMillis() - CAS_DOC_MAX_AGE_MS
+        docsDir.listFiles { f -> f.name.startsWith(CAS_DOC_PREFIX) && f.lastModified() < cutoff }
+            ?.forEach { it.delete() }
     }
 
     private fun handleSchedule(payload: ScheduleBridgeData?) {
@@ -359,6 +424,7 @@ class BrowserBridge(
         BridgeAction.OPEN_NATIVE_FILE_PICKER -> "File picker"
         BridgeAction.OPEN_EXTERNAL_LINK -> "Open link"
         BridgeAction.GET_NATIVE_LOCATION -> "Location"
+        BridgeAction.OPEN_NATIVE_PDF -> "Document"
     }
 
     private fun toast(message: String) {

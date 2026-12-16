@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/root"
     android:layout_width="match_parent"
@@ -48,41 +49,20 @@
             android:textSize="15sp"
             android:gravity="center" />
 
-        <LinearLayout
-            android:id="@+id/folderModeRow"
+        <com.google.android.material.textfield.TextInputLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="16dp"
-            android:gravity="center"
-            android:orientation="horizontal"
-            android:visibility="gone"
-            tools:visibility="visible">
+            android:hint="@string/home_folder_label"
+            app:helperText="@string/home_folder_helper">
 
-            <TextView
-                android:id="@+id/txtFolder1Label"
-                android:layout_width="wrap_content"
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/inputFolder"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textColor="@color/home_title"
-                android:textSize="15sp"
-                android:textStyle="bold"
-                tools:text="apps1" />
-
-            <com.google.android.material.switchmaterial.SwitchMaterial
-                android:id="@+id/switchFolder"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="12dp"
-                android:contentDescription="@string/home_folder_switch" />
-
-            <TextView
-                android:id="@+id/txtFolder2Label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="@color/home_title"
-                android:textSize="15sp"
-                android:textStyle="bold"
-                tools:text="apps2" />
-        </LinearLayout>
+                android:inputType="text"
+                android:maxLines="1" />
+        </com.google.android.material.textfield.TextInputLayout>
 
         <LinearLayout
             android:id="@+id/localModeRow"

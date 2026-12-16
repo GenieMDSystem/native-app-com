@@ -49,13 +49,6 @@ final class AppState {
         didSet { prefs.shrinkViewportOnKeyboard = shrinkViewportOnKeyboard }
     }
 
-    /// When true and folder2 is configured, WebView URLs use folder2.
-    var useFolder2: Bool {
-        didSet {
-            prefs.isUsingFolder2 = useFolder2
-        }
-    }
-
     private let prefs: AppPreferences
     private let api: GenieMdApi
 
@@ -67,7 +60,6 @@ final class AppState {
         self.useLegacyWebView = UserDefaults.standard.bool(forKey: "use_legacy_webview")
         self.useLocalWebHost = AppDestinations.isLocalHostEnabled && prefs.isLocalMode
         self.shrinkViewportOnKeyboard = prefs.shrinkViewportOnKeyboard
-        self.useFolder2 = (prefs.getConfig()?.hasFolder2 == true) && prefs.isUsingFolder2
     }
 
     @MainActor
@@ -87,21 +79,26 @@ final class AppState {
         }
     }
 
-    func saveSetup(subdomain: String, folder: String, folder2: String? = nil) {
-        prefs.saveConfig(subdomain: subdomain, folder: folder, folder2: folder2)
+    func saveSetup(subdomain: String, folder: String) {
+        prefs.saveConfig(subdomain: subdomain, folder: folder)
         config = prefs.getConfig()
-        if config?.hasFolder2 != true {
-            useFolder2 = false
-        }
         showToast("Environment saved")
         route = .login
     }
 
-    /// Config with the Home folder switch applied.
-    var activeConfig: AppConfig? {
-        guard let config else { return nil }
-        return config.withActiveFolder(useFolder2: useFolder2 && config.hasFolder2)
+    /// Update folder from Home without leaving the screen.
+    @discardableResult
+    func updateFolder(_ folder: String) -> Bool {
+        let trimmed = folder.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let current = config else { return false }
+        if trimmed == current.folder { return true }
+        prefs.saveConfig(subdomain: current.subdomain, folder: trimmed)
+        config = prefs.getConfig()
+        return true
     }
+
+    /// Saved environment used for WebView URLs.
+    var activeConfig: AppConfig? { config }
 
     @MainActor
     func login(username: String, password: String) async throws {
