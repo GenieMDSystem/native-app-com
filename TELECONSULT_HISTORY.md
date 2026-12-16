@@ -79,6 +79,12 @@ Teleconsult History still uses **type 1** and **type 2** with the existing rules
 
 Type **8** (location) is optional for History itself; implement if you share one WebView host for all destinations.
 
+| type | What to add |
+|------|-------------|
+| **9** | Open a **base64 PDF** (Parkway CAS **e-MC** and **receipt** on the Review Session page) in the same stacked viewer as type 1 + `openInApp`. See [`NATIVE_EVENTS.md`](NATIVE_EVENTS.md#type-9--open-a-base64-pdf-open_native_pdf). |
+
+Types 5–8 already exist on the host (video picker, file picker, open URL, location). Type **9** is the next free number.
+
 ---
 
 ## 3. Type 1 — new: `openInApp` (Teleconsult History documents)
@@ -209,6 +215,7 @@ or `{ "close": true }` → close WebView → native Home. If a stacked `openInAp
 5. **Confirm existing:** types **4**, **5**, **6** (photo / video / file pickers + correct callbacks).
 6. **New:** handle type **1** with `openInApp` + `title` (stack viewer; don’t close History).
 7. **New:** implement type **7** on the same bridge.
+8. **New:** implement type **9** (base64 PDF → stacked viewer) for CAS e-MC / receipt.
 
 ---
 
@@ -231,3 +238,4 @@ or `{ "close": true }` → close WebView → native Home. If a stacked `openInAp
 - [ ] Type **1** + `openInApp` + `title` stacks document; Back returns to History
 - [ ] Share sends a **file**, not a URL
 - [ ] Type **7** opens browser / tel / mailto / sms without closing History
+- [ ] Type **9** opens the PDF in the stacked viewer; Back returns to Review Session; Share sends the **file**

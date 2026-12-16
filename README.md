@@ -30,7 +30,7 @@ Docs cover both `v2-splash-login-page` and `visit-doctor-optional-params`.
 
 `fromWebView=android` on Android, `fromWebView=ios` on iOS.
 
-## Native bridge (types 1–8)
+## Native bridge (types 1–9)
 
 | type | Meaning | Native → web |
 |------|---------|--------------|
@@ -42,5 +42,6 @@ Docs cover both `v2-splash-login-page` and `visit-doctor-optional-params`.
 | 6 | Document picker | `window.onNativeFilePicked` |
 | 7 | Open a URL (`http(s)` / `tel:` / `mailto:` / `sms:`) | — (does not close) |
 | 8 | Current location | `window.onNativeLocation` |
+| 9 | Base64 PDF (CAS e-MC / receipt) → stacked in-app viewer | — (WebView stays open) |
 
 Full payloads: [`NATIVE_EVENTS.md`](NATIVE_EVENTS.md).

@@ -15,6 +15,8 @@ import UIKit
 // type 7 OPEN_EXTERNAL_LINK: { type: 7, data: { url, success, openInBrowser, target } }
 // type 8 GET_NATIVE_LOCATION: { type: 8, data: { enableHighAccuracy, timeout } }
 //   Native answers with window.onNativeLocation(json).
+// type 9 OPEN_NATIVE_PDF: { type: 9, data: { fileName, contentType, pdfBase64, title } }
+//   Decodes base64 to a temp file and shows it in the stacked in-app viewer (RMX CAS e-MC / receipt).
 enum BridgeAction: Int {
     case waitingRoom = 1
     case schedule = 2
@@ -24,6 +26,7 @@ enum BridgeAction: Int {
     case openNativeFilePicker = 6
     case openExternalLink = 7
     case getNativeLocation = 8
+    case openNativePdf = 9
 }
 
 struct UrlBridgeData {
@@ -58,6 +61,11 @@ enum BrowserBridge {
     static let interfaceName = "NativeApp"
     static let messageHandlerName = "NativeApp"
     private static let defaultLocationTimeoutMs = 30_000
+    /// Type 9 carries a whole PDF; never print it (size + patient data).
+    private static let maxLogChars = 300
+    private static let maxPdfBytes = 25 * 1024 * 1024
+    private static let casDocPrefix = "cas-"
+    private static let casDocMaxAge: TimeInterval = 60 * 60
 
     /// Injected so web pages can call `NativeApp.callback(...)` like on Android.
     static let injectionSource = """
@@ -82,7 +90,10 @@ enum BrowserBridge {
     """
 
     static func handle(json: String, host: BridgeCallbackHost) {
-        print("[WebViewBridge] Native callback received: \(json)")
+        let logged = json.count > maxLogChars
+            ? "\(json.prefix(maxLogChars))… (\(json.count) chars)"
+            : json
+        print("[WebViewBridge] Native callback received: \(logged)")
         guard let data = json.data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let type = parseInt(root["type"])
@@ -130,6 +141,69 @@ enum BrowserBridge {
             print("[WebViewBridge] GET_NATIVE_LOCATION enableHighAccuracy=\(enableHighAccuracy) timeout=\(timeoutMs)")
             DispatchQueue.main.async {
                 host.getNativeLocation(enableHighAccuracy: enableHighAccuracy, timeoutMs: timeoutMs)
+            }
+        case .openNativePdf:
+            handleNativePdf(dataObj, host: host)
+        }
+    }
+
+    /// Type 9: base64 PDF -> temp file -> stacked in-app viewer (same one type 1 + openInApp uses).
+    /// The viewer loads `.pdf` paths through `URLSession`, which reads `file://` URLs, and the
+    /// share button re-reads the same URL, so no host changes are needed.
+    private static func handleNativePdf(_ data: [String: Any], host: BridgeCallbackHost) {
+        let base64 = data["pdfBase64"] as? String ?? ""
+        let contentType = data["contentType"] as? String ?? "application/pdf"
+        let title = (data["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let fileName = data["fileName"] as? String ?? "document.pdf"
+        print("[WebViewBridge] OPEN_NATIVE_PDF fileName=\(fileName) contentType=\(contentType) title=\(title) base64Chars=\(base64.count)")
+
+        guard !base64.isEmpty, contentType.lowercased().contains("pdf") else {
+            host.showBridgeMessage("Invalid document")
+            return
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let bytes = Data(base64Encoded: base64, options: .ignoreUnknownCharacters),
+                  !bytes.isEmpty,
+                  bytes.count <= maxPdfBytes,
+                  bytes.starts(with: [0x25, 0x50, 0x44, 0x46]) // %PDF
+            else {
+                DispatchQueue.main.async { host.showBridgeMessage("Unable to open document") }
+                return
+            }
+
+            do {
+                let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cas-docs", isDirectory: true)
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                pruneOldCasDocs(in: dir)
+
+                let base = (fileName as NSString).deletingPathExtension
+                    .replacingOccurrences(of: "[^A-Za-z0-9._-]", with: "_", options: .regularExpression)
+                let safe = String((base.isEmpty ? "document" : base).prefix(40))
+                let file = dir.appendingPathComponent("\(casDocPrefix)\(Int(Date().timeIntervalSince1970 * 1000))-\(safe).pdf")
+                try bytes.write(to: file, options: .atomic)
+
+                DispatchQueue.main.async {
+                    host.openStackedInApp(url: file.absoluteString, title: title)
+                }
+            } catch {
+                print("[WebViewBridge] OPEN_NATIVE_PDF failed: \(error)")
+                DispatchQueue.main.async { host.showBridgeMessage("Unable to open document") }
+            }
+        }
+    }
+
+    /// Keep temp storage small. Skips recent files so an open viewer / share still works.
+    private static func pruneOldCasDocs(in dir: URL) {
+        let cutoff = Date().addingTimeInterval(-casDocMaxAge)
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: dir,
+            includingPropertiesForKeys: [.contentModificationDateKey]
+        )) ?? []
+        for file in files where file.lastPathComponent.hasPrefix(casDocPrefix) {
+            let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            if let modified, modified < cutoff {
+                try? FileManager.default.removeItem(at: file)
             }
         }
     }
@@ -293,6 +367,7 @@ enum BrowserBridge {
         case .openNativeFilePicker: return "File picker"
         case .openExternalLink: return "Open link"
         case .getNativeLocation: return "Location"
+        case .openNativePdf: return "Document"
         }
     }
 }

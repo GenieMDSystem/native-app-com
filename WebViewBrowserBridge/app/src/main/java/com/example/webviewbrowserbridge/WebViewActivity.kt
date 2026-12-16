@@ -354,11 +354,13 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
         val generation = ++pdfGeneration
         stackedPdfPages.removeAllViews()
         showStackedLoading(true)
-        Log.d(TAG, "Downloading stacked PDF: $url")
+        val local = localDocsFile(url)
+        Log.d(TAG, if (local != null) "Opening local stacked PDF: ${local.name}" else "Downloading stacked PDF: $url")
         pdfExecutor.execute {
             try {
-                val dest = File(File(cacheDir, "docs").apply { mkdirs() }, "stacked-$generation.pdf")
-                downloadToFile(url, dest)
+                val dest = local
+                    ?: File(File(cacheDir, "docs").apply { mkdirs() }, "stacked-$generation.pdf")
+                        .also { downloadToFile(url, it) }
                 if (dest.length() == 0L) {
                     throw IllegalStateException("Empty PDF")
                 }
@@ -376,6 +378,22 @@ class WebViewActivity : AppCompatActivity(), BridgeCallbackHost {
                     Toast.makeText(this, R.string.webview_pdf_failed, Toast.LENGTH_LONG).show()
                 }
             }
+        }
+    }
+
+    /**
+     * `file:` URLs from bridge type 9 (base64 PDF already written by [BrowserBridge]).
+     * Only files inside `cacheDir/docs` are accepted — never an arbitrary path.
+     */
+    private fun localDocsFile(url: String): File? {
+        if (!url.startsWith("file:", ignoreCase = true)) return null
+        val path = Uri.parse(url).path ?: return null
+        val file = File(path)
+        val docsDir = File(cacheDir, "docs")
+        return try {
+            file.takeIf { it.isFile && it.canonicalPath.startsWith(docsDir.canonicalPath + File.separator) }
+        } catch (_: Exception) {
+            null
         }
     }
 
